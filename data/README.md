@@ -8,7 +8,7 @@ description (`info.json`). Unpack them into `cache/j45/`.
 | Archive | Derived from | Source | Licence |
 |---|---|---|---|
 | `HI-Small.zip`, `LI-Small.zip` | IBM Transactions for Anti Money Laundering (AMLworld), E. Altman et al. | https://www.kaggle.com/datasets/ealtman2019/ibm-transactions-for-anti-money-laundering-aml | [CDLA-Sharing-1.0](https://cdla.io/sharing-1-0/); the archives are shared under the same agreement |
-| `TabFormer.zip` | IBM TabFormer credit-card transactions, I. Padhi et al. | https://github.com/IBM/TabFormer | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0); modified: features, graphs and profiles were computed from the original file |
+| `TabFormer-1-graphs-train.zip` to `TabFormer-4-test.zip` (all four are needed) | IBM TabFormer credit-card transactions, I. Padhi et al. | https://github.com/IBM/TabFormer | [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0); modified: features, graphs and profiles were computed from the original file |
 | `Control.zip` | Financial Transactions Dataset for Fraud Detection, A. Kumar | https://www.kaggle.com/datasets/aryan208/financial-transactions-dataset-for-fraud-detection | [CC0](https://creativecommons.org/publicdomain/zero/1.0/) |
 
 The Elliptic dataset is licensed under CC BY-NC-ND 4.0, which does not allow derived versions to be shared. Download
