@@ -1,0 +1,57 @@
+# Do Graph Components Transfer across Financial-Crime Datasets?
+
+Code, prepared data and result files for the paper "Do Graph Components Transfer across Financial-Crime Datasets? An
+Inductive Evaluation of Message Passing and Gated Attention on Money Laundering and Card Fraud" by Lohith R D and
+Shaila SG.
+
+The study runs one ablation ladder (message passing, structural node profiles, attention gated on structural or
+behavioural profiles) on IBM AMLworld HI-Small and LI-Small, IBM TabFormer, Elliptic Bitcoin and a synthetic negative
+control. All models receive the same inputs, are scored inductively on later transactions at natural prevalence, and are
+compared over ten seeds with a bootstrap that resamples cards, entities or time steps.
+
+The manuscript is in preparation. Result files are added as the experiments finish.
+
+## Layout
+
+    code/       data preparation, models, experiments and statistics
+    results/    one JSON line per training run (`runs/EXPERIMENT/DATASET.jsonl`) and the tuned parameters
+    data/       sources and licences of the datasets; raw files go here
+    cache/      prepared datasets and test scores (not tracked)
+
+| File | Content |
+|---|---|
+| `bundles.py` | builds the splits, graphs and node profiles of every dataset, and the rolling windows |
+| `nets.py`, `train.py` | the ladder (MLP, GCN, GIN, GraphSAGE, SAGE-dir, GAT and the gated models) and its training loop |
+| `boost.py` | XGBoost with the same inputs, default and tuned |
+| `patterns_input.py`, `patterns.py` | streaming subgraph-pattern features (Graph Feature Preprocessor) |
+| `deep.py` | TabM and a transformer over the recent transactions of both endpoints, alone and with the patterns |
+| `txgnn.py` | GNN over individual transactions with edge attributes, reverse messages and port numbers |
+| `daily.py` | the ladder with a graph that is refreshed every day from past transactions |
+| `leak.py` | positive control: a deliberate label leak in the negative-control dataset |
+| `tune.py` | 30-trial search for the neural models |
+| `inference.py`, `analyse.py`, `analyse_more.py` | cluster-and-seed bootstrap, Holm's adjustment and the paper's comparisons |
+| `test_*.py` | layers against PyTorch Geometric, histories and daily graphs against look-ahead |
+
+## Setup
+
+Python 3.14 and a CUDA GPU with 8 GB:
+
+    pip install -r requirements.txt
+
+`patterns.py` needs `snapml`, whose Graph Feature Preprocessor is only available on Linux. `FCE_DATA` (default `data/`)
+and `FCE_CACHE` (default `cache/`) set where the datasets and derived files live.
+
+## Reproducing the experiments
+
+1. Unpack the archives of the [data release](../../releases/tag/data-v1) into `cache/j45/`, or build them from the
+   original files (`data/README.md`).
+2. Run the tests: `python test_nets.py`, `python test_txgnn.py`, `python test_deep.py` and `python inference.py`, from
+   `code/`.
+3. Run `code/run_all.sh`, or single lines of it. For example, `python train.py main HI-Small --models gat --seeds 7`
+   trains one model.
+
+GPU message passing is not deterministic, so repeated runs differ slightly.
+
+## Licence
+
+The code is released under the MIT licence. The prepared data keep the licences of their sources (`data/README.md`).

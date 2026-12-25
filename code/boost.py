@@ -1,0 +1,140 @@
+"""
+Gradient-boosting references: default and tuned XGBoost on the inputs given to the neural models, and on streaming
+subgraph-pattern features (AML only). Tuned settings come from 30 trials of a tree-structured Parzen estimator on
+validation PR-AUC; the tuned model is refitted with ten seeds.
+
+usage: python boost.py DATASET INPUTS [--default] [--exp boost] [--profiles train|all]     INPUTS: attr, both, patterns, agg
+"""
+import argparse
+import json
+import os
+
+import numpy as np
+import optuna
+import torch
+import xgboost as xgb
+
+import bundles as B
+import train as T
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PARAMS = os.path.join(os.path.dirname(HERE), 'results', 'xgb_params.json')
+LEGIT_CAP = 3_000_000
+THREADS = int(os.environ.get('XGB_THREADS', 14))
+
+
+class Features:
+    def __init__(self, name, inputs, profiles='train'):
+        self.d, self.inputs = B.bdir(name), inputs
+        p = np.load(os.path.join(self.d, f'profiles_{profiles}.npz'))
+        self.node = np.concatenate([p['beh'], p['struct']], 1) if inputs == 'both' else p['agg'] if inputs == 'agg' else None
+        self.graph_nodes = name == 'Elliptic'
+        self.pat, self.start = None, {}
+        if inputs == 'patterns':
+            self.pat = np.load(os.path.join(self.d, 'gfp_out.npy'), mmap_mode='r')
+            n = 0
+            for k in ('train', 'val', 'test', 'tail'):
+                self.start[k] = n
+                n += len(self.col(k, 'y'))
+
+    def col(self, split, c):
+        return np.load(os.path.join(self.d, 'tx', f'{split}_{c}.npy'), mmap_mode='r')
+
+    def __call__(self, split, ix):
+        parts = [np.asarray(self.col(split, 'ef')[ix])]
+        if self.node is not None:
+            s = np.asarray(self.col(split, 'src')[ix])
+            if self.graph_nodes:  # a transaction is one node
+                return np.concatenate([parts[0], self.node[s][:, parts[0].shape[1]:] if self.inputs == 'both' else self.node[s]], 1)
+            parts += [self.node[s], self.node[np.asarray(self.col(split, 'dst')[ix])]]
+        if self.pat is not None:
+            lo = self.start[split]
+            parts.append(np.asarray(self.pat[lo + ix.start:lo + ix.stop] if isinstance(ix, slice) else self.pat[lo + ix]))
+        return np.concatenate(parts, 1)
+
+
+class Booster:
+    def __init__(self, name, inputs, device='cpu', profiles='train'):
+        self.f, self.device = Features(name, inputs, profiles), device
+        y = np.asarray(self.f.col('train', 'y'))
+        neg = np.nonzero(y == 0)[0]
+        if len(neg) > LEGIT_CAP:
+            neg = np.random.default_rng(7).choice(neg, LEGIT_CAP, replace=False)
+        ix = np.sort(np.r_[np.nonzero(y == 1)[0], neg])
+        self.spw = len(neg) / (len(ix) - len(neg))
+        self.dtr = xgb.QuantileDMatrix(self.f('train', ix), label=y[ix])
+        self.yva = np.asarray(self.f.col('val', 'y'))
+        self.dva = xgb.QuantileDMatrix(self.f('val', slice(0, len(self.yva))), label=self.yva, ref=self.dtr)
+
+    def fit(self, params, seed):
+        p = {'objective': 'binary:logistic', 'eval_metric': 'aucpr', 'tree_method': 'hist', 'nthread': THREADS,
+             'device': self.device, 'seed': seed, 'scale_pos_weight': self.spw, **params}
+        return xgb.train(p, self.dtr, 3000, evals=[(self.dva, 'v')], early_stopping_rounds=100, verbose_eval=False)
+
+    def predict(self, bst, split, step=1_000_000):
+        n = len(self.f.col(split, 'y'))
+        return np.concatenate([bst.inplace_predict(self.f(split, slice(a, min(n, a + step))), predict_type='margin',
+                                                   iteration_range=(0, bst.best_iteration + 1)) for a in range(0, n, step)])
+
+    def val_ap(self, bst):
+        s = bst.predict(self.dva, output_margin=True, iteration_range=(0, bst.best_iteration + 1))
+        return T.N.average_precision(torch.from_numpy(s), torch.from_numpy(self.yva))
+
+    def search(self, trials):
+        def objective(t):
+            return self.val_ap(self.fit({
+                'max_depth': t.suggest_int('max_depth', 3, 10), 'eta': t.suggest_float('eta', 0.01, 0.3, log=True),
+                'min_child_weight': t.suggest_float('min_child_weight', 1, 100, log=True),
+                'subsample': t.suggest_float('subsample', 0.5, 1.0),
+                'colsample_bytree': t.suggest_float('colsample_bytree', 0.5, 1.0),
+                'lambda': t.suggest_float('lambda', 1e-3, 10, log=True), 'gamma': t.suggest_float('gamma', 0, 5)}, 7))
+        optuna.logging.set_verbosity(optuna.logging.WARNING)
+        st = optuna.create_study(direction='maximize', sampler=optuna.samplers.TPESampler(seed=7))
+        st.optimize(objective, n_trials=trials)
+        return {'params': st.best_params, 'val': st.best_value, 'trials': [[t.value, t.params] for t in st.trials]}
+
+
+def tensors(*arrays):
+    return [torch.from_numpy(np.asarray(a)) for a in arrays]
+
+
+def main(name, inputs, default, exp, trials, device, profiles, seeds):
+    b = Booster(name, inputs, device, profiles)
+    key = f'{"TabFormer" if name.startswith("roll") else name}/{inputs}'
+    if default:
+        jobs, params = [(f'xgb_{inputs}', 7)], {'eta': 0.05, 'max_depth': 6}
+    else:
+        jobs = [(f'xgb_tuned_{inputs}', s) for s in seeds]
+        store = json.load(open(PARAMS)) if os.path.exists(PARAMS) else {}
+        if key not in store:
+            found = b.search(trials)
+            store = json.load(open(PARAMS)) if os.path.exists(PARAMS) else {}
+            store[key] = found
+            json.dump(store, open(PARAMS, 'w'), indent=1)
+            print(key, 'search', found['val'], found['params'], flush=True)
+        params = store[key]['params']
+    log = T.Log(exp, name)
+    splits = ['val', 'test'] + (['tail'] if os.path.exists(os.path.join(b.f.d, 'tx', 'tail_y.npy')) else [])
+    for model, seed in jobs:
+        if (model, seed) in log.done:
+            continue
+        bst = b.fit(params, seed)
+        out = {k: b.predict(bst, k).astype(np.float32) for k in splits}
+        rec = {'model': model, 'seed': seed, 'trees': bst.best_iteration + 1, 'val_pr_auc': b.val_ap(bst)}
+        rec.update(T.measures(*tensors(out['val'], b.yva, out['test'], b.f.col('test', 'y'))))
+        log.save(rec, **out)
+        print(f'{name} {model} {seed}: val {rec["val_pr_auc"]:.4f} test {rec["test_pr_auc"]:.4f} trees {rec["trees"]}', flush=True)
+
+
+if __name__ == '__main__':
+    ap = argparse.ArgumentParser()
+    ap.add_argument('dataset')
+    ap.add_argument('inputs')
+    ap.add_argument('--default', action='store_true')
+    ap.add_argument('--exp', default='boost')
+    ap.add_argument('--trials', type=int, default=30)
+    ap.add_argument('--device', default='cpu')
+    ap.add_argument('--profiles', default='train')
+    ap.add_argument('--seeds', nargs='*', type=int, default=T.SEEDS)
+    a = ap.parse_args()
+    main(a.dataset, a.inputs, a.default, a.exp, a.trials, a.device, a.profiles, a.seeds)
