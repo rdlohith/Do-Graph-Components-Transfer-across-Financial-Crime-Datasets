@@ -24,7 +24,8 @@ THREADS = int(os.environ.get('XGB_THREADS', 14))
 
 
 class Features:
-    def __init__(self, name, inputs, profiles='train'):
+    def __init__(self, name, inputs, profiles='train', drop=()):
+        self.drop = list(drop)
         self.d, self.inputs = B.bdir(name), inputs
         p = np.load(os.path.join(self.d, f'profiles_{profiles}.npz'))
         self.node = np.concatenate([p['beh'], p['struct']], 1) if inputs == 'both' else p['agg'] if inputs == 'agg' else None
@@ -42,6 +43,8 @@ class Features:
 
     def __call__(self, split, ix):
         parts = [np.asarray(self.col(split, 'ef')[ix])]
+        if self.drop:
+            parts[0] = np.delete(parts[0], self.drop, 1)
         if self.node is not None:
             s = np.asarray(self.col(split, 'src')[ix])
             if self.graph_nodes:  # a transaction is one node
@@ -54,8 +57,8 @@ class Features:
 
 
 class Booster:
-    def __init__(self, name, inputs, device='cpu', profiles='train'):
-        self.f, self.device = Features(name, inputs, profiles), device
+    def __init__(self, name, inputs, device='cpu', profiles='train', drop=()):
+        self.f, self.device = Features(name, inputs, profiles, drop), device
         y = np.asarray(self.f.col('train', 'y'))
         neg = np.nonzero(y == 0)[0]
         if len(neg) > LEGIT_CAP:
@@ -98,13 +101,13 @@ def tensors(*arrays):
     return [torch.from_numpy(np.asarray(a)) for a in arrays]
 
 
-def main(name, inputs, default, exp, trials, device, profiles, seeds):
-    b = Booster(name, inputs, device, profiles)
+def main(name, inputs, default, exp, trials, device, profiles, seeds, drop, tag):
+    b = Booster(name, inputs, device, profiles, drop)
     key = f'{"TabFormer" if name.startswith("roll") else name}/{inputs}'
     if default:
         jobs, params = [(f'xgb_{inputs}', 7)], {'eta': 0.05, 'max_depth': 6}
     else:
-        jobs = [(f'xgb_tuned_{inputs}', s) for s in seeds]
+        jobs = [(f'xgb_tuned_{inputs}{tag}', s) for s in seeds]
         store = json.load(open(PARAMS)) if os.path.exists(PARAMS) else {}
         if key not in store:
             found = b.search(trials)
@@ -136,5 +139,7 @@ if __name__ == '__main__':
     ap.add_argument('--device', default='cpu')
     ap.add_argument('--profiles', default='train')
     ap.add_argument('--seeds', nargs='*', type=int, default=T.SEEDS)
+    ap.add_argument('--drop', nargs='*', type=int, default=[], help='columns of the transaction attributes to leave out')
+    ap.add_argument('--tag', default='', help='appended to the model name')
     a = ap.parse_args()
-    main(a.dataset, a.inputs, a.default, a.exp, a.trials, a.device, a.profiles, a.seeds)
+    main(a.dataset, a.inputs, a.default, a.exp, a.trials, a.device, a.profiles, a.seeds, a.drop, a.tag)

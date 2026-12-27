@@ -9,12 +9,13 @@ behavioural profiles) on IBM AMLworld HI-Small and LI-Small, IBM TabFormer, Elli
 control. All models receive the same inputs, are scored inductively on later transactions at natural prevalence, and are
 compared over ten seeds with a bootstrap that resamples cards, entities or time steps.
 
-The manuscript is in preparation. Result files are added as the experiments finish.
+All results are listed in [RESULTS.md](RESULTS.md).
 
 ## Layout
 
     code/       data preparation, models, experiments and statistics
-    results/    one JSON line per training run (`runs/EXPERIMENT/DATASET.jsonl`) and the tuned parameters
+    results/    one JSON line per training run (`runs/EXPERIMENT/DATASET.jsonl`), the tuned parameters and the statistics
+    figures/    figures of the paper
     data/       sources and licences of the datasets; raw files go here
     cache/      prepared datasets and test scores (not tracked)
 
@@ -30,6 +31,7 @@ The manuscript is in preparation. Result files are added as the experiments fini
 | `leak.py` | positive control: a deliberate label leak in the negative-control dataset |
 | `tune.py` | 30-trial search for the neural models |
 | `inference.py`, `analyse.py`, `analyse_more.py` | cluster-and-seed bootstrap, Holm's adjustment and the paper's comparisons |
+| `make_results.py`, `make_figures.py` | `RESULTS.md` and the figures from the result files |
 | `test_*.py` | layers against PyTorch Geometric, histories and daily graphs against look-ahead |
 
 ## Setup
@@ -50,7 +52,7 @@ and `FCE_CACHE` (default `cache/`) set where the datasets and derived files live
 3. Run `code/run_all.sh`, or single lines of it. For example, `python train.py main HI-Small --models gat --seeds 7`
    trains one model.
 
-GPU message passing is not deterministic, so repeated runs differ slightly.
+GPU message passing is not deterministic. A repeated run of an attention model with the same seed changes test PR-AUC by 0.03 to 0.05 on average on Elliptic and TabFormer (`results/runs/recheck`), so compare averages over seeds and not single runs. MLP runs repeat exactly.
 
 ## Licence
 

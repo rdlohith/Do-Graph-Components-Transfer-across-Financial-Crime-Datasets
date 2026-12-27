@@ -44,7 +44,7 @@ def weighted_ap(score, y, w):
 class Rows:
     """All transactions in time order. A row's inputs are put together on the GPU when it is needed."""
 
-    def __init__(self, name, inputs, dev='cuda'):
+    def __init__(self, name, inputs, dev='cuda', drop=()):
         d = B.bdir(name)
         self.name, self.dev, self.inputs, self.graph_nodes = name, dev, inputs, name == 'Elliptic'
         split = [s for s in SPLITS if os.path.exists(os.path.join(d, 'tx', f'{s}_y.npy'))]
@@ -52,7 +52,7 @@ class Rows:
         self.y = torch.tensor(col('y'), device=dev)
         n = [len(np.load(os.path.join(d, 'tx', f'{s}_y.npy'), mmap_mode='r')) for s in split]
         self.at = {s: (sum(n[:i]), sum(n[:i + 1])) for i, s in enumerate(split)}
-        ef = torch.from_numpy(col('ef'))
+        ef = torch.from_numpy(np.delete(col('ef'), list(drop), 1) if drop else col('ef'))
         tr = slice(*self.at['train'])
         m, s = ef[tr].mean(0), ef[tr].std(0)
         self.ef = ((ef - m) / torch.where(s > 0, s, 1)).clamp(-20, 20).to(dev).half()[:, s > 0]
@@ -125,6 +125,10 @@ class Tab(nn.Module):
 # ---------------------------------------------------------------- histories
 def endpoints(name):
     """Time stamp in minutes and both endpoints of every row, in the order of the bundle. AML histories are per account."""
+    if name.startswith('roll'):  # the windows are prefixes of TabFormer
+        n = sum(len(np.load(os.path.join(B.bdir(name), 'tx', f'{k}_y.npy'), mmap_mode='r')) for k in ('train', 'val', 'test'))
+        h = endpoints('TabFormer')
+        return {k: h[k][:n] for k in ('ts', 's', 't')}
     f = os.path.join(B.bdir(name), 'history.npz')
     if not os.path.exists(f):
         if name in ('HI-Small', 'LI-Small'):
@@ -311,30 +315,31 @@ def read():
     return json.load(open(STORE)) if os.path.exists(STORE) else {}
 
 
-def main(name, kind, trials, seeds, default, extra):
+def main(name, kind, trials, seeds, default, extra, drop=(), tag=''):
     inputs = 'patterns' if kind.endswith('patterns') else kind.split('_')[1] if '_' in kind else 'attr'
-    data = Rows(name, inputs)
+    data = Rows(name, inputs, drop=drop)
     if kind.startswith('hist'):
         h = endpoints(name)
         data.hist = History(h['ts'], h['s'], h['t'], data.dev)
-    key, cfg = f'{name}/{kind}', extra
+    roll = name.startswith('roll')
+    key, cfg = f'{"TabFormer" if roll else name}/{kind}', extra
     if not default:
         if key not in read():
             found = search(data, kind, trials)
             json.dump({**read(), key: found}, open(STORE, 'w'), indent=1)
             print(key, 'search', round(found['val'], 4), found['params'], flush=True)
         cfg = read()[key]['params']
-    log = T.Log('deep_default' if default else 'deep', name)
+    log = T.Log('nochip' if drop else 'deep_default' if default else 'rolling_deep' if roll else 'deep', name)
     for s in seeds:
-        if (kind, s) in log.done:
+        if (kind + tag, s) in log.done:
             continue
         model, info, curve = fit(data, kind, s, cfg)
         out = {k: predict(model, torch.arange(*data.at[k], device=data.dev)).float() for k in data.at if k != 'train'}
         yy = {k: data.y[slice(*data.at[k])] for k in out}
-        rec = {'model': kind, **info, 'val_pr_auc': T.N.average_precision(out['val'], yy['val']),
+        rec = {'model': kind + tag, **info, 'val_pr_auc': T.N.average_precision(out['val'], yy['val']),
                **T.measures(out['val'], yy['val'], out['test'], yy['test']), 'curve': curve}
         log.save(rec, **{k: v.cpu().numpy() for k, v in out.items()})
-        print(f'{name} {kind} {s}: val {rec["val_pr_auc"]:.4f} (sampled {rec["val_sampled"]:.4f}) test {rec["test_pr_auc"]:.4f} '
+        print(f'{name} {kind + tag} {s}: val {rec["val_pr_auc"]:.4f} (sampled {rec["val_sampled"]:.4f}) test {rec["test_pr_auc"]:.4f} '
               f'steps {rec["steps"]} ({rec["best_step"]}) {rec["seconds"]:.0f}s', flush=True)
 
 
@@ -346,5 +351,7 @@ if __name__ == '__main__':
     ap.add_argument('--seeds', nargs='*', type=int, default=T.SEEDS)
     ap.add_argument('--default', action='store_true')
     ap.add_argument('--cfg', type=json.loads, default={})
+    ap.add_argument('--drop', nargs='*', type=int, default=[], help='columns of the transaction attributes to leave out')
+    ap.add_argument('--tag', default='', help='appended to the model name')
     a = ap.parse_args()
-    main(a.dataset, a.model, a.trials, a.seeds, a.default, a.cfg)
+    main(a.dataset, a.model, a.trials, a.seeds, a.default, a.cfg, a.drop, a.tag)

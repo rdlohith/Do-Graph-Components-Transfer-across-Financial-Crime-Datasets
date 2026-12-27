@@ -48,11 +48,11 @@ class Ranked:
 
 
 def bootstrap(scores, y, cluster, B=20000, seed=7, n_clusters=None):
-    """scores: model -> list of score vectors (one per seed). Returns model -> array (B, seeds) and point values."""
+    """scores: model -> list of score vectors, or functions that load them (one per seed). Returns model -> array (B, seeds) and point values."""
     # with n_clusters the ids are used as they are, so that test sets sharing clusters get the same weights
     cl = np.unique(np.asarray(cluster), return_inverse=True)[1] if n_clusters is None else np.asarray(cluster)
     K = n_clusters or int(cl.max()) + 1
-    ranked = {m: [Ranked(s, y, cl, K) for s in v] for m, v in scores.items()}
+    ranked = {m: [Ranked(s() if callable(s) else s, y, cl, K) for s in v] for m, v in scores.items()}
     one = torch.ones(1, K, device=DEV)
     point = {m: np.array([float(r.ap(one)[0]) for r in v]) for m, v in ranked.items()}
     boot = {m: [] for m in scores}

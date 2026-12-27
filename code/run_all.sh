@@ -38,6 +38,10 @@ for d in HI-Small LI-Small; do python txgnn.py $d; python daily.py $d; done
 python leak.py
 for d in HI-Small LI-Small TabFormer Elliptic; do python tune.py $d; done
 
+# repeated runs with the same seeds
+python train.py recheck Elliptic --models gat gat_struct magat magat_reach vgat mlp --seeds 7 17
+python train.py recheck TabFormer --models gat gat_struct magat magat_reach --seeds 7 17
+
 # test-period information in the graph, in the profiles, or in both; rolling windows
 CORE="mlp mlp_struct sage sage_dir gat gat_struct magat vgat"
 S="7 17 27 37 47"
@@ -51,8 +55,28 @@ done
 for i in 0 1 2 3 4; do
   python train.py rolling roll$i --models $CORE --seeds $S
   for f in attr both; do python boost.py roll$i $f --exp rolling_boost --seeds 7 17 27; done
+  python deep.py roll$i hist --seeds 7 17 27
+done
+# the same windows and the main split without the chip and swipe indicators
+for d in TabFormer roll0 roll1 roll2 roll3 roll4; do
+  python train.py nochip $d --models mlp mlp_struct sage_dir gat gat_struct magat vgat --tag @nochip --drop 2 4 --seeds $S
+  python deep.py $d hist --drop 2 4 --tag @nochip --seeds 7 17 27
+  for f in attr both; do python boost.py $d $f --exp nochip --drop 2 4 --tag @nochip --seeds 7 17 27; done
 done
 
-# statistics
+# depth and normalisation
+python train.py ablation HI-Small --models gat --tag @d1 --cfg '{"depth":1}'
+python train.py ablation HI-Small --models gat --tag @d3 --cfg '{"depth":3}'
+python train.py ablation HI-Small --models magat --tag @raw --profiles rawstruct
+
+# gated models on TabFormer at each other's tuned configurations
+for m in gat_struct magat vgat; do
+  cfg=$(python -c "import json; print(json.dumps(json.load(open('../results/neural_params.json'))['TabFormer/$m']['params']))")
+  python train.py crossed TabFormer --models $(echo gat_struct magat vgat | tr ' ' '\n' | grep -vx $m) --tag @${m}_settings --cfg "$cfg"
+done
+
+# statistics, tables and figures
 python analyse.py
-python analyse_more.py trans rolling gap leak tuned ablation gates
+python analyse_more.py trans trans_gates rolling nochip gap leak tuned crossed ablation gates
+python make_results.py
+python make_figures.py

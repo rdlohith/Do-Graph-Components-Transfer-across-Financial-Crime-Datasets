@@ -10,3 +10,4 @@ torch==2.11.0
 torch-geometric==2.7.0
 tabm==0.0.3
 rtdl_num_embeddings==0.0.12
+matplotlib==3.10.8

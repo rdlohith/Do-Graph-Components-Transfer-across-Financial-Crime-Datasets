@@ -27,9 +27,9 @@ LADDER = ['mlp', 'mlp_struct', 'gcn', 'gin', 'sage', 'sage_dir', 'gat', 'gat_str
 
 
 class Data:
-    def __init__(self, name, graph='train', profiles='train', dev='cuda', splits=('train', 'val', 'test')):
+    def __init__(self, name, graph='train', profiles='train', dev='cuda', splits=('train', 'val', 'test'), drop=()):
         d = B.bdir(name)
-        self.name, self.dev = name, dev
+        self.name, self.dev, self.drop = name, dev, list(drop)
         g = np.load(os.path.join(d, f'graph_{graph}.npz'))
         self.g = N.Graph(g['gptr'], g['gidx'], g['optr'], g['oidx'], dev)
         p = np.load(os.path.join(d, f'profiles_{profiles}.npz'))
@@ -43,6 +43,8 @@ class Data:
     def _load(self, d, k):
         t = {c: torch.tensor(np.load(os.path.join(d, 'tx', f'{k}_{c}.npy')), device=self.dev) for c in ('src', 'dst', 'y')}
         ef = np.load(os.path.join(d, 'tx', f'{k}_ef.npy'), mmap_mode='r')
+        if self.drop:
+            ef = np.delete(ef, self.drop, 1)
         # transaction attributes stay in host memory only when they would crowd the graph out of the GPU
         big = self.name == 'Control' and k == 'train'
         t['ef'] = torch.from_numpy(np.array(ef)) if big else torch.tensor(np.array(ef), device=self.dev)
@@ -218,7 +220,8 @@ if __name__ == '__main__':
     ap.add_argument('--profiles', default='train')
     ap.add_argument('--tail', action='store_true', help='also score the post-simulation tail')
     ap.add_argument('--tag', default='', help='appended to the model name, for ablations')
+    ap.add_argument('--drop', nargs='*', type=int, default=[], help='columns of the transaction attributes to leave out')
     ap.add_argument('--cfg', default='{}', help='JSON overrides of the shared configuration')
     a = ap.parse_args()
-    data = Data(a.dataset, a.graph, a.profiles, splits=('train', 'val', 'test') + (('tail',) if a.tail else ()))
+    data = Data(a.dataset, a.graph, a.profiles, splits=('train', 'val', 'test') + (('tail',) if a.tail else ()), drop=a.drop)
     run(data, Log(a.exp, a.dataset), a.models, a.seeds, json.loads(a.cfg), {'graph': a.graph, 'profiles': a.profiles}, a.tag)

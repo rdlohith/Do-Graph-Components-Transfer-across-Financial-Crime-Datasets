@@ -1,9 +1,10 @@
 """
 Tables of the main experiment: seed means with cluster-and-seed bootstrap intervals, component effects with one joint
 Holm adjustment over every dataset, and the same effects computed from seed-averaged predictions.
-usage: python analyse.py [--B 20000] [--datasets ...]   writes ../results/main.json
+usage: python analyse.py [--B 20000] [--datasets ...]   writes ../results/main.json; datasets already in that file are kept
 """
 import argparse
+import functools
 import json
 import os
 import time
@@ -23,7 +24,12 @@ EFFECTS = [('message passing', [(m, 'mlp') for m in ('gcn', 'gin', 'sage', 'sage
            ('against plain attention', [('magat', 'gat'), ('vgat', 'gat')]),
            ('against an MLP with the same profiles', [(m, 'mlp_struct') for m in ('gat_struct', 'magat', 'vgat')]),
            ('against boosting', [(m, 'xgb_tuned_both') for m in ('mlp_struct', 'sage_dir', 'magat', 'vgat')]
-            + [(m, 'xgb_tuned_attr') for m in ('mlp_struct', 'sage_dir', 'magat', 'vgat')])]
+            + [(m, 'xgb_tuned_attr') for m in ('mlp_struct', 'sage_dir', 'magat', 'vgat')]),
+           ('deep model against boosting with the same inputs', [(f'tabm_{k}', f'xgb_tuned_{k}') for k in ('attr', 'both', 'agg', 'patterns')]
+            + [('hist_patterns', 'xgb_tuned_patterns')]),
+           ('what a transaction is described by', [('xgb_tuned_patterns', 'xgb_tuned_both'), ('hist', 'xgb_tuned_attr'), ('hist', 'mlp_struct'),
+                                                   ('hist', 'xgb_tuned_patterns'), ('hist_patterns', 'hist')])]
+FEWER = {('Control', 'hist'): 3}  # planned with fewer seeds
 
 
 def records(exps, name):
@@ -46,7 +52,14 @@ def scores(rec, parts=('test',)):
     return np.concatenate([f[p] for p in parts])
 
 
-def study(name, exps=('main', 'boost'), reps=20000, parts=('test',), models=None, seeds=None, n_clusters=None, partial=False):
+def ensemble(recs, parts):
+    total = 0
+    for r in recs:
+        total = total + 1 / (1 + np.exp(-scores(r, parts).astype(np.float64)))
+    return total / len(recs)
+
+
+def study(name, exps=('main', 'boost', 'deep', 'deep_default'), reps=20000, parts=('test',), models=None, seeds=None, n_clusters=None, partial=False):
     """Bootstrap of every model on one test set; seed ensembles are included as MODEL|ens."""
     recs = records(exps, name)
     if models:
@@ -56,13 +69,12 @@ def study(name, exps=('main', 'boost'), reps=20000, parts=('test',), models=None
     sc = {}
     for m, r in recs.items():
         use = [s for s in (seeds or T.SEEDS) if s in r]
-        if not partial and len(use) not in (1, full if seeds is None else len(seeds)):
+        if not partial and len(use) not in (1, FEWER.get((name, m)), full if seeds is None else len(seeds)):
             print(f'{name} {m}: {len(use)} of {full} seeds, skipped')
             continue
-        v = [scores(r[s], parts) for s in use]
-        sc[m] = v
-        if len(v) > 1:
-            sc[m + '|ens'] = [np.mean([1 / (1 + np.exp(-x.astype(np.float64))) for x in v], 0)]
+        sc[m] = [functools.partial(scores, r[s], parts) for s in use]  # loaded one at a time
+        if len(use) > 1:
+            sc[m + '|ens'] = [functools.partial(ensemble, [r[s] for s in use], parts)]
     point, boot = I.bootstrap(sc, y, cluster, reps, n_clusters=n_clusters)
     return recs, point, boot, {'positives': int(y.sum()), 'rows': len(y), 'clusters': int(len(np.unique(cluster)))}
 
@@ -101,6 +113,11 @@ if __name__ == '__main__':
     ap.add_argument('--out', default=os.path.join(RES, 'main.json'))
     a = ap.parse_args()
     out, rows = {'B': a.B, 'data': {}, 'models': {}}, []
+    if os.path.exists(a.out):  # the adjustment below always covers every dataset in the file
+        old = json.load(open(a.out))
+        assert old['B'] == a.B
+        out.update({k: {d: v for d, v in old[k].items() if d not in a.datasets} for k in ('data', 'models')})
+        rows = [r for r in old['effects'] if r['dataset'] not in a.datasets]
     for d in a.datasets:
         t0 = time.time()
         recs, point, boot, info = study(d, reps=a.B, seeds=a.seeds)
@@ -112,7 +129,7 @@ if __name__ == '__main__':
         r['p_holm'] = float(p)
     for r, p in zip(rows, I.holm([r['ensemble']['p'] for r in rows])):
         r['ensemble']['p_holm'] = float(p)
-    out['effects'] = rows
+    out['effects'] = sorted(rows, key=lambda r: DATASETS.index(r['dataset']))
     json.dump(out, open(a.out, 'w'), indent=1)
     for d, m in out['models'].items():
         for k, v in sorted(m.items(), key=lambda x: -x[1]['mean']):
