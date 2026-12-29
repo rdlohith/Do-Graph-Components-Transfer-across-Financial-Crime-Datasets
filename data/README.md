@@ -15,6 +15,11 @@ The Elliptic dataset is licensed under CC BY-NC-ND 4.0, which does not allow der
 it from https://www.kaggle.com/datasets/ellipticco/elliptic-data-set, put its three CSV files into
 `data/elliptic_bitcoin_dataset/` and run `python bundles.py Elliptic`.
 
+The histories on Elliptic need the Bitcoin addresses of the transactions, which the Elliptic++ dataset (Y. Elmougy and
+L. Liu, KDD 2023) adds. Download `AddrTx_edgelist.csv` and `TxAddr_edgelist.csv` through
+https://github.com/git-disl/EllipticPlusPlus and put them into `data/elliptic_plus_plus/`. The files are not part of the
+release, because their source states no licence.
+
 To prepare the other datasets from the original files instead, place them here (or point `FCE_DATA` to their folder):
 
     IBM_Transactions_AML/HI-Small_Trans.csv, HI-Small_accounts.csv, LI-Small_Trans.csv, LI-Small_accounts.csv

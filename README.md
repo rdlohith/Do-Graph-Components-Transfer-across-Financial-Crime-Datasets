@@ -23,16 +23,18 @@ All results are listed in [RESULTS.md](RESULTS.md).
 |---|---|
 | `bundles.py` | builds the splits, graphs and node profiles of every dataset, and the rolling windows |
 | `nets.py`, `train.py` | the ladder (MLP, GCN, GIN, GraphSAGE, SAGE-dir, GAT and the gated models) and its training loop |
-| `boost.py` | XGBoost with the same inputs, default and tuned |
+| `boost.py` | XGBoost with the same inputs, with patterns and with recent transactions, default and tuned |
+| `recent.py` | the summary of recent transactions for XGBoost, and address histories for Elliptic |
 | `patterns_input.py`, `patterns.py` | streaming subgraph-pattern features (Graph Feature Preprocessor) |
 | `deep.py` | TabM and a transformer over the recent transactions of both endpoints, alone and with the patterns |
 | `txgnn.py` | GNN over individual transactions with edge attributes, reverse messages and port numbers |
-| `daily.py` | the ladder with a graph that is refreshed every day from past transactions |
-| `leak.py` | positive control: a deliberate label leak in the negative-control dataset |
+| `daily.py`, `daily_cards.py` | the ladder with a graph that is refreshed every day from past transactions, on AMLworld and on TabFormer |
+| `leak.py`, `future.py` | positive controls: a deliberate label leak, and unlabelled later transactions, in the negative-control dataset |
 | `tune.py` | 30-trial search for the neural models |
+| `cost.py` | training time and model size |
 | `inference.py`, `analyse.py`, `analyse_more.py` | cluster-and-seed bootstrap, Holm's adjustment and the paper's comparisons |
 | `make_results.py`, `make_figures.py` | `RESULTS.md` and the figures from the result files |
-| `test_*.py` | layers against PyTorch Geometric, histories and daily graphs against look-ahead |
+| `test_*.py` | layers against PyTorch Geometric; histories, their summary and daily graphs against look-ahead |
 
 ## Setup
 
@@ -47,7 +49,7 @@ and `FCE_CACHE` (default `cache/`) set where the datasets and derived files live
 
 1. Unpack the archives of the [data release](../../releases/tag/data-v1) into `cache/j45/`, or build them from the
    original files (`data/README.md`).
-2. Run the tests: `python test_nets.py`, `python test_txgnn.py`, `python test_deep.py` and `python inference.py`, from
+2. Run the tests: `python test_nets.py`, `python test_txgnn.py`, `python test_deep.py`, `python test_recent.py` and `python inference.py`, from
    `code/`.
 3. Run `code/run_all.sh`, or single lines of it. For example, `python train.py main HI-Small --models gat --seeds 7`
    trains one model.

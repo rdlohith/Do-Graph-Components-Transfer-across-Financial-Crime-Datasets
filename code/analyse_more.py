@@ -1,6 +1,6 @@
 """
 Secondary analyses, each with the cluster-and-seed bootstrap of the main experiment.
-usage: python analyse_more.py trans|trans_gates|rolling|nochip|gap|leak|tuned|ablation|gates [--B 20000] [--only DATASET ...]
+usage: python analyse_more.py trans|trans_gates|rolling|nochip|gap|leak|tuned|ablation|gates|transfer|added|future|stall|daily_cards|known_entities [--B 20000] [--only DATASET ...]
 writes ../results/NAME.json; with --only, the other datasets in that file are kept
 """
 import argparse
@@ -62,7 +62,7 @@ def rolling(B):
     """Five origins on TabFormer; cards keep their bootstrap weight in every window."""
     folds, P, Bt = {}, {}, {}
     pairs = [p for _, g in M.EFFECTS for p in g if set(p) <= set(CORE)]
-    pairs += [('hist', m) for m in ('xgb_tuned_attr', 'xgb_tuned_both', 'mlp_struct', 'vgat')]
+    pairs += [('hist', m) for m in ('xgb_tuned_attr', 'xgb_tuned_both', 'xgb_tuned_recent', 'mlp_struct', 'vgat')] + [('xgb_tuned_recent', 'xgb_tuned_attr'), ('xgb_tuned_recent', 'mlp_struct')]
     for f in [f'roll{i}' for i in range(5)]:
         recs, point, boot, info = M.study(f, ('rolling', 'rolling_boost', 'rolling_deep'), B, n_clusters=6139, partial=True)
         folds[f] = {'data': info, 'models': brief(point, boot, I.seed_draws(5, B)), 'effects': {f'{a}-{b}': pair(point, boot, a, b) for a, b in pairs}}
@@ -90,9 +90,9 @@ def over_windows(P, Bt, pairs):
 def nochip(B):
     """The rolling windows and the main split with the chip and swipe indicators left out of the transaction attributes."""
     folds, P, Bt = {}, {}, {}
-    ms = ['mlp', 'mlp_struct', 'sage_dir', 'gat', 'gat_struct', 'magat', 'vgat', 'xgb_tuned_attr', 'xgb_tuned_both', 'hist']
+    ms = ['mlp', 'mlp_struct', 'sage', 'sage_dir', 'gat', 'gat_struct', 'magat', 'vgat', 'xgb_tuned_attr', 'xgb_tuned_both', 'xgb_tuned_recent', 'hist']
     own = [(f'{m}@nochip', m) for m in ms]
-    best = [('hist@nochip', f'{m}@nochip') for m in ms[:-1]] + [('magat@nochip', 'gat_struct@nochip'), ('vgat@nochip', 'gat_struct@nochip'), ('vgat@nochip', 'mlp_struct@nochip')]
+    best = [('hist@nochip', f'{m}@nochip') for m in ms[:-1]] + [('xgb_tuned_recent@nochip', 'mlp_struct@nochip'), ('magat@nochip', 'gat_struct@nochip'), ('vgat@nochip', 'gat_struct@nochip'), ('vgat@nochip', 'mlp_struct@nochip')]
     for f in [f'roll{i}' for i in range(5)] + ['TabFormer']:
         exps = ('main', 'boost', 'deep', 'nochip') if f == 'TabFormer' else ('rolling', 'rolling_boost', 'rolling_deep', 'nochip')
         recs, point, boot, info = M.study(f, exps, B, models=ms + [a for a, _ in own], seeds=FIVE, n_clusters=6139, partial=True)
@@ -186,6 +186,104 @@ def ablation(B):
             'effects': {f'{a}-{b}': I.compare(boot[a], boot[b], point[a], point[b], draws) for a, b in (('gat@d1', 'gat'), ('gat@d3', 'gat'), ('magat@raw', 'magat'))}}
 
 
+def transfer(B):
+    """Does an effect on HI-Small exceed the same effect on another dataset? The test sets share nothing, so each gets its
+    own cluster weights and seed draws, and the replicates of the two effects are subtracted."""
+    pairs = [(m, 'mlp') for m in ('sage', 'sage_dir', 'gat')] + [('gat_struct', 'gat'), ('magat', 'gat_struct'), ('vgat', 'gat_struct')]
+    eff, out = {}, {}
+    for i, d in enumerate(('HI-Small', 'LI-Small', 'TabFormer', 'Elliptic')):
+        recs = M.records(('main',), d)
+        y, cluster = M.test_rows(d)
+        sc = {m: [M.functools.partial(M.scores, recs[m][s]) for s in T.SEEDS] for m in {m for p in pairs for m in p}}
+        point, boot = I.bootstrap(sc, y, cluster, B, seed=101 + i)
+        w = I.seed_draws(10, B, seed=201 + i)
+        mean = {m: (boot[m] * w).sum(1) for m in sc}
+        for a, b in pairs:
+            eff[d, a, b] = (point[a].mean() - point[b].mean(), mean[a] - mean[b], np.log(point[a].mean() / point[b].mean()), np.log(mean[a] / mean[b]))
+    for a, b in pairs:
+        for d in ('LI-Small', 'TabFormer', 'Elliptic'):
+            x, z = eff['HI-Small', a, b], eff[d, a, b]
+            out[f'{a}-{b}|{d}'] = {'absolute': two_sided(x[0] - z[0], x[1] - z[1]), 'log_ratio': two_sided(x[2] - z[2], x[3] - z[3])}
+    return out
+
+
+def two_sided(diff, D):
+    D = D[~np.isnan(D)]
+    n = len(D)
+    return {'diff': float(diff), 'ci95': [float(x) for x in np.percentile(D, [2.5, 97.5])],
+            'p': float(min(1.0, 2 * min((1 + (D <= 0).sum()) / (n + 1), (1 + (D >= 0).sum()) / (n + 1))))}
+
+
+ADDED = {'AML': [('xgb_tuned_full', 'xgb_tuned_patterns'), ('xgb_tuned_full', 'xgb_tuned_both'), ('xgb_tuned_recent', 'xgb_tuned_patterns'),
+                 ('hist', 'xgb_tuned_full'), ('hist', 'xgb_tuned_recent'), ('hist', 'xgb_tuned_all'), ('hist_patterns', 'xgb_tuned_all'), ('xgb_tuned_all', 'xgb_tuned_full')],
+         'TabFormer': [('xgb_tuned_recent', 'xgb_tuned_attr'), ('hist', 'xgb_tuned_recent')],
+         'Elliptic': [('xgb_tuned_recent', 'xgb_tuned_attr'), ('hist', 'xgb_tuned_recent'), ('hist', 'xgb_tuned_attr'), ('hist', 'xgb_tuned_agg'), ('hist', 'mlp')]}
+
+
+def added(B, only=('HI-Small', 'LI-Small', 'TabFormer', 'Elliptic')):
+    """Comparisons with the references that were added after the main experiment. finish_added gives them a Holm family of their own."""
+    out = {}
+    for d in only:
+        pairs = ADDED.get(d, ADDED['AML'])
+        recs, point, boot, _ = M.study(d, ('main', 'boost', 'deep'), B, models={m for p in pairs for m in p})
+        draws = I.seed_draws(10, B)
+        out[d] = {'models': M.model_table(recs, point, boot, draws), 'effects': M.effects(d, point, boot, draws, [('added', pairs)])}
+    return out
+
+
+def finish_added():
+    """One Holm family for the added comparisons and the direct tests of transfer, and the same rows inside one family with the main ones."""
+    path = lambda n: os.path.join(M.RES, f'{n}.json')
+    a, t, m = (json.load(open(path(n))) for n in ('added', 'transfer', 'main'))
+    rows = [r for d in ('HI-Small', 'LI-Small', 'TabFormer', 'Elliptic') for r in a[d]['effects']]
+    rows += [t[k]['absolute'] for k in t if k.startswith('sage-mlp|')]
+    for r, p, q in zip(rows, I.holm([r['p'] for r in rows]), I.holm([r['p'] for r in rows + m['effects']])):
+        r['p_holm'], r['p_holm_joint'] = float(p), float(q)
+    a['family'] = len(rows)
+    joint = I.holm([r['p'] for r in m['effects'] + rows])[:len(m['effects'])]
+    a['main_significant_jointly'] = int((joint < 0.05).sum())
+    json.dump(a, open(path('added'), 'w'), indent=1)
+    json.dump(t, open(path('transfer'), 'w'), indent=1)
+
+
+def future(B):
+    """The second planted leak: unlabelled follow-up transfers that only profiles and graph from all windows can show."""
+    names, tags = ['mlp', 'sage', 'gat', 'vgat'], ['all', 'future1_train', 'future0.01_all', 'future0.1_all', 'future1_all']
+    draws = I.seed_draws(3, B)
+    _, point, boot, _ = M.study('Control', ('main', 'future'), B, seeds=T.SEEDS[:3], models=names + [f'{m}@{t}' for m in names for t in tags])
+    return {'models': brief(point, boot, draws),
+            'gain': {m: I.compare(boot[m], boot[m.split('@')[0]], point[m], point[m.split('@')[0]], draws) for m in point if '@' in m and '|' not in m}}
+
+
+def stall(B):
+    """TabFormer with a patience of 40 instead of 200 gradient steps, with the preliminary setting (batches of 32,768 with ten legitimate rows per fraud and a
+    patience of six epochs, 42 steps), and without the skip connection of the attention layer."""
+    names = ['mlp', 'gat', 'gat_struct', 'magat', 'vgat']
+    tagged = [f'{m}@{t}' for m in names for t in ('p40', 'epoch', 'noskip') if (m, t) != ('mlp', 'noskip')]
+    recs, point, boot, _ = M.study('TabFormer', ('main', 'stall'), B, models=names + tagged)
+    draws = I.seed_draws(10, B)
+    out = {'models': {**brief(point, boot, draws)}, 'change': {m: I.compare(boot[m], boot[m.split('@')[0]], point[m], point[m.split('@')[0]], draws) for m in tagged}}
+    gate = [(f'{a}{t}', f'gat_struct{t}') for a in ('magat', 'vgat') for t in ('', '@p40', '@epoch', '@noskip')]
+    out['gate'] = {f'{a}-{b}': I.compare(boot[a], boot[b], point[a], point[b], draws) for a, b in gate}
+    for m in out['models']:
+        out['models'][m].update(per_seed=[float(x) for x in point[m]], best_step=[recs[m][s]['best_step'] for s in T.SEEDS])
+    return out
+
+
+def daily_cards(B):
+    """TabFormer with the graph frozen after training or refreshed every day, over the same five seeds and the same test rows."""
+    y = M.test_rows('TabFormer')[0]
+    start = len(y) - len(M.scores(M.records(('daily',), 'TabFormer')['mlp'][7]))
+    print(f'first {start} test rows left out, {int(y[:start].sum())} frauds')
+    draws, res, keep = I.seed_draws(5, B), {}, {}
+    for c, e in (('frozen', 'main'), ('daily', 'daily')):
+        _, point, boot, _ = M.study('TabFormer', (e,), B, models=CORE, seeds=FIVE, start=start)
+        res[c], keep[c] = {'models': brief(point, boot, draws), 'effects': M.effects('TabFormer', point, boot, draws)}, (point, boot)
+    (p0, b0), (p1, b1) = keep['frozen'], keep['daily']
+    res['gain'] = {m: I.compare(b1[m], b0[m], p1[m], p0[m], draws) for m in CORE}
+    return res
+
+
 def gates(B):
     """First-layer gate on pairs with an illicit training transaction, relative to the receiver's mean gate."""
     out = {}
@@ -196,6 +294,23 @@ def gates(B):
                 v = np.array([x['illicit_rel'] - x['other_rel'] for x in g])
                 out.setdefault(d, {})[m] = {'mean': float(v.mean()), 'min': float(v.min()), 'max': float(v.max()), 'positive': int((v > 0).sum()), 'seeds': len(v),
                                             'raw_illicit': float(np.mean([x['illicit'] for x in g])), 'raw_other': float(np.mean([x['other'] for x in g]))}
+    return out
+
+
+def known_entities(B):
+    """Boosting with and without node profiles on test transactions with and without an endpoint that took part in laundering in the training window."""
+    out = {}
+    for d in ('HI-Small', 'LI-Small'):
+        tx = os.path.join(M.B.bdir(d), 'tx')
+        y, s, t = (np.load(os.path.join(tx, f'train_{c}.npy')) for c in ('y', 'src', 'dst'))
+        illicit = np.unique(np.r_[s[y == 1], t[y == 1]])
+        yt = M.test_rows(d)[0]
+        hit = np.isin(np.load(os.path.join(tx, 'test_src.npy')), illicit) | np.isin(np.load(os.path.join(tx, 'test_dst.npy')), illicit)
+        recs = M.records(('boost',), d)
+        out[d] = {'illicit_known': int(yt[hit].sum()), 'illicit_new': int(yt[~hit].sum()), 'rows_known': int(hit.sum()), 'rows_new': int((~hit).sum())}
+        for m in [m for m in ('xgb_tuned_both', 'xgb_tuned_patterns', 'xgb_tuned_full') if m in recs]:
+            v = np.array([[T.N.average_precision(*T_tensors(M.scores(r)[k], yt[k])) for k in (hit, ~hit)] for r in recs[m].values()])
+            out[d][m] = {'known': float(v[:, 0].mean()), 'new': float(v[:, 1].mean()), 'per_seed': v.tolist()}
     return out
 
 
@@ -211,4 +326,6 @@ if __name__ == '__main__':
         if a.only and os.path.exists(path):
             r = {**json.load(open(path)), **r}
         json.dump(r, open(path, 'w'), indent=1)
+        if w in ('added', 'transfer') and all(os.path.exists(os.path.join(M.RES, f'{n}.json')) for n in ('added', 'transfer')):
+            finish_added()
         print(w, 'written', flush=True)

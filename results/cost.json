@@ -1,0 +1,550 @@
+{
+ "neural": {
+  "Control": {
+   "mlp": {
+    "params": 17153,
+    "seconds": 12.7,
+    "steps": 645.0,
+    "runs": 10
+   },
+   "mlp_struct": {
+    "params": 17793,
+    "seconds": 14.4,
+    "steps": 690.0,
+    "runs": 10
+   },
+   "gcn": {
+    "params": 17153,
+    "seconds": 55.7,
+    "steps": 1015.0,
+    "runs": 10
+   },
+   "gin": {
+    "params": 25729,
+    "seconds": 70.2,
+    "steps": 975.0,
+    "runs": 10
+   },
+   "sage": {
+    "params": 21505,
+    "seconds": 36.2,
+    "steps": 700.0,
+    "runs": 10
+   },
+   "sage_dir": {
+    "params": 30337,
+    "seconds": 63.95,
+    "steps": 810.0,
+    "runs": 10
+   },
+   "gat": {
+    "params": 48449,
+    "seconds": 232.39999999999998,
+    "steps": 865.0,
+    "runs": 10
+   },
+   "gat_struct": {
+    "params": 53569,
+    "seconds": 199.15,
+    "steps": 745.0,
+    "runs": 10
+   },
+   "magat": {
+    "params": 54358,
+    "seconds": 161.8,
+    "steps": 735.0,
+    "runs": 10
+   },
+   "magat_reach": {
+    "params": 54166,
+    "seconds": 181.3,
+    "steps": 750.0,
+    "runs": 10
+   },
+   "vgat": {
+    "params": 53974,
+    "seconds": 164.65,
+    "steps": 700.0,
+    "runs": 10
+   }
+  },
+  "Elliptic": {
+   "mlp": {
+    "params": 26497,
+    "seconds": 6.35,
+    "steps": 730.0,
+    "runs": 10
+   },
+   "mlp_struct": {
+    "params": 27009,
+    "seconds": 7.65,
+    "steps": 910.0,
+    "runs": 10
+   },
+   "gcn": {
+    "params": 26497,
+    "seconds": 11.0,
+    "steps": 1075.0,
+    "runs": 10
+   },
+   "gin": {
+    "params": 35073,
+    "seconds": 15.3,
+    "steps": 685.0,
+    "runs": 10
+   },
+   "sage": {
+    "params": 36545,
+    "seconds": 11.45,
+    "steps": 750.0,
+    "runs": 10
+   },
+   "sage_dir": {
+    "params": 56769,
+    "seconds": 10.45,
+    "steps": 400.0,
+    "runs": 10
+   },
+   "gat": {
+    "params": 97665,
+    "seconds": 13.100000000000001,
+    "steps": 570.0,
+    "runs": 10
+   },
+   "gat_struct": {
+    "params": 101761,
+    "seconds": 11.85,
+    "steps": 540.0,
+    "runs": 10
+   },
+   "magat": {
+    "params": 102422,
+    "seconds": 14.45,
+    "steps": 525.0,
+    "runs": 10
+   },
+   "magat_reach": {
+    "params": 102358,
+    "seconds": 15.75,
+    "steps": 610.0,
+    "runs": 10
+   },
+   "vgat": {
+    "params": 107862,
+    "seconds": 10.2,
+    "steps": 405.0,
+    "runs": 10
+   },
+   "tabm_both": {
+    "params": 535284,
+    "seconds": 22.6,
+    "steps": 900.0,
+    "runs": 10
+   },
+   "tabm_agg": {
+    "params": 760200,
+    "seconds": 57.2,
+    "steps": 1600.0,
+    "runs": 10
+   },
+   "hist": {
+    "params": 282497,
+    "seconds": 30.15,
+    "steps": 1000.0,
+    "runs": 10
+   }
+  },
+  "HI-Small": {
+   "mlp": {
+    "params": 16577,
+    "seconds": 10.6,
+    "steps": 1715.0,
+    "runs": 10
+   },
+   "mlp_struct": {
+    "params": 17217,
+    "seconds": 9.1,
+    "steps": 1480.0,
+    "runs": 10
+   },
+   "gcn": {
+    "params": 16577,
+    "seconds": 6.25,
+    "steps": 710.0,
+    "runs": 10
+   },
+   "gin": {
+    "params": 25153,
+    "seconds": 21.1,
+    "steps": 1715.0,
+    "runs": 10
+   },
+   "sage": {
+    "params": 21633,
+    "seconds": 18.049999999999997,
+    "steps": 1955.0,
+    "runs": 10
+   },
+   "sage_dir": {
+    "params": 31873,
+    "seconds": 23.049999999999997,
+    "steps": 1610.0,
+    "runs": 10
+   },
+   "gat": {
+    "params": 52801,
+    "seconds": 113.0,
+    "steps": 1835.0,
+    "runs": 10
+   },
+   "gat_struct": {
+    "params": 57921,
+    "seconds": 76.65,
+    "steps": 1235.0,
+    "runs": 10
+   },
+   "magat": {
+    "params": 58710,
+    "seconds": 89.80000000000001,
+    "steps": 1225.0,
+    "runs": 10
+   },
+   "magat_reach": {
+    "params": 58518,
+    "seconds": 90.35,
+    "steps": 1230.0,
+    "runs": 10
+   },
+   "magat_aux": {
+    "params": 58775,
+    "seconds": 154.3,
+    "steps": 1400.0,
+    "runs": 10
+   },
+   "vgat": {
+    "params": 59030,
+    "seconds": 92.95,
+    "steps": 1270.0,
+    "runs": 10
+   },
+   "tabm_patterns": {
+    "params": 526320,
+    "seconds": 109.35,
+    "steps": 2450.0,
+    "runs": 10
+   },
+   "hist": {
+    "params": 375553,
+    "seconds": 423.0,
+    "steps": 2400.0,
+    "runs": 10
+   },
+   "hist_patterns": {
+    "params": 330753,
+    "seconds": 152.60000000000002,
+    "steps": 3100.0,
+    "runs": 10
+   },
+   "tabm_both": {
+    "params": 375072,
+    "seconds": 134.25,
+    "steps": 3800.0,
+    "runs": 10
+   }
+  },
+  "LI-Small": {
+   "mlp": {
+    "params": 16577,
+    "seconds": 4.7,
+    "steps": 660.0,
+    "runs": 10
+   },
+   "mlp_struct": {
+    "params": 17217,
+    "seconds": 5.0,
+    "steps": 705.0,
+    "runs": 10
+   },
+   "gcn": {
+    "params": 16577,
+    "seconds": 9.3,
+    "steps": 785.0,
+    "runs": 10
+   },
+   "gin": {
+    "params": 25153,
+    "seconds": 28.200000000000003,
+    "steps": 1720.0,
+    "runs": 10
+   },
+   "sage": {
+    "params": 21633,
+    "seconds": 6.9,
+    "steps": 575.0,
+    "runs": 10
+   },
+   "sage_dir": {
+    "params": 31873,
+    "seconds": 12.9,
+    "steps": 680.0,
+    "runs": 10
+   },
+   "gat": {
+    "params": 52801,
+    "seconds": 48.5,
+    "steps": 610.0,
+    "runs": 10
+   },
+   "gat_struct": {
+    "params": 57921,
+    "seconds": 68.55000000000001,
+    "steps": 860.0,
+    "runs": 10
+   },
+   "magat": {
+    "params": 58710,
+    "seconds": 55.2,
+    "steps": 585.0,
+    "runs": 10
+   },
+   "magat_reach": {
+    "params": 58518,
+    "seconds": 54.55,
+    "steps": 580.0,
+    "runs": 10
+   },
+   "magat_aux": {
+    "params": 58775,
+    "seconds": 168.25,
+    "steps": 1120.0,
+    "runs": 10
+   },
+   "vgat": {
+    "params": 59030,
+    "seconds": 52.3,
+    "steps": 555.0,
+    "runs": 10
+   },
+   "tabm_patterns": {
+    "params": 501180,
+    "seconds": 91.35,
+    "steps": 2100.0,
+    "runs": 10
+   },
+   "hist": {
+    "params": 375553,
+    "seconds": 494.75,
+    "steps": 2800.0,
+    "runs": 10
+   },
+   "hist_patterns": {
+    "params": 329729,
+    "seconds": 217.3,
+    "steps": 2100.0,
+    "runs": 10
+   },
+   "tabm_both": {
+    "params": 237856,
+    "seconds": 62.3,
+    "steps": 2300.0,
+    "runs": 10
+   }
+  },
+  "TabFormer": {
+   "mlp": {
+    "params": 16321,
+    "seconds": 8.5,
+    "steps": 645.0,
+    "runs": 10
+   },
+   "mlp_struct": {
+    "params": 16769,
+    "seconds": 10.0,
+    "steps": 745.0,
+    "runs": 10
+   },
+   "gcn": {
+    "params": 16321,
+    "seconds": 4.4,
+    "steps": 310.0,
+    "runs": 10
+   },
+   "gin": {
+    "params": 24897,
+    "seconds": 22.9,
+    "steps": 1225.0,
+    "runs": 10
+   },
+   "sage": {
+    "params": 20929,
+    "seconds": 7.0,
+    "steps": 380.0,
+    "runs": 10
+   },
+   "sage_dir": {
+    "params": 30273,
+    "seconds": 7.25,
+    "steps": 340.0,
+    "runs": 10
+   },
+   "gat": {
+    "params": 49409,
+    "seconds": 43.099999999999994,
+    "steps": 505.0,
+    "runs": 10
+   },
+   "gat_struct": {
+    "params": 52993,
+    "seconds": 41.75,
+    "steps": 480.0,
+    "runs": 10
+   },
+   "magat": {
+    "params": 53590,
+    "seconds": 47.0,
+    "steps": 480.0,
+    "runs": 10
+   },
+   "magat_reach": {
+    "params": 53590,
+    "seconds": 49.9,
+    "steps": 510.0,
+    "runs": 10
+   },
+   "magat_motif4": {
+    "params": 53718,
+    "seconds": 48.0,
+    "steps": 490.0,
+    "runs": 10
+   },
+   "vgat": {
+    "params": 53654,
+    "seconds": 40.8,
+    "steps": 415.0,
+    "runs": 10
+   },
+   "hist": {
+    "params": 376065,
+    "seconds": 381.25,
+    "steps": 2150.0,
+    "runs": 10
+   },
+   "tabm_attr": {
+    "params": 250528,
+    "seconds": 124.25,
+    "steps": 3700.0,
+    "runs": 10
+   },
+   "tabm_both": {
+    "params": 299296,
+    "seconds": 50.150000000000006,
+    "steps": 1350.0,
+    "runs": 10
+   }
+  }
+ },
+ "xgboost": {
+  "HI-Small/both": {
+   "seconds": 22.8,
+   "trees": 789,
+   "inputs": 66,
+   "leaves": 88033
+  },
+  "LI-Small/both": {
+   "seconds": 9.2,
+   "trees": 461,
+   "inputs": 66,
+   "leaves": 12186
+  },
+  "TabFormer/attr": {
+   "seconds": 49.2,
+   "trees": 2099,
+   "inputs": 19,
+   "leaves": 510637
+  },
+  "TabFormer/both": {
+   "seconds": 37.2,
+   "trees": 1139,
+   "inputs": 49,
+   "leaves": 305877
+  },
+  "Elliptic/both": {
+   "seconds": 0.7,
+   "trees": 112,
+   "inputs": 101,
+   "leaves": 4332
+  },
+  "Elliptic/attr": {
+   "seconds": 0.3,
+   "trees": 43,
+   "inputs": 93,
+   "leaves": 534
+  },
+  "Elliptic/agg": {
+   "seconds": 2.1,
+   "trees": 576,
+   "inputs": 165,
+   "leaves": 12805
+  },
+  "HI-Small/patterns": {
+   "seconds": 9.3,
+   "trees": 196,
+   "inputs": 128,
+   "leaves": 27363
+  },
+  "LI-Small/patterns": {
+   "seconds": 5.8,
+   "trees": 92,
+   "inputs": 128,
+   "leaves": 11090
+  },
+  "Elliptic/recent": {
+   "seconds": 2.0,
+   "trees": 63,
+   "inputs": 1865,
+   "leaves": 2453
+  },
+  "HI-Small/recent": {
+   "seconds": 138.6,
+   "trees": 1836,
+   "inputs": 402,
+   "leaves": 164942
+  },
+  "LI-Small/recent": {
+   "seconds": 188.3,
+   "trees": 2251,
+   "inputs": 402,
+   "leaves": 249626
+  },
+  "HI-Small/full": {
+   "seconds": 105.8,
+   "trees": 2589,
+   "inputs": 178,
+   "leaves": 153649
+  },
+  "TabFormer/recent": {
+   "seconds": 256.4,
+   "trees": 2606,
+   "inputs": 423,
+   "leaves": 184054
+  },
+  "LI-Small/full": {
+   "seconds": 68.2,
+   "trees": 1399,
+   "inputs": 178,
+   "leaves": 159287
+  },
+  "HI-Small/all": {
+   "seconds": 329.1,
+   "trees": 2999,
+   "inputs": 564,
+   "leaves": 255855
+  },
+  "LI-Small/all": {
+   "seconds": 187.7,
+   "trees": 1688,
+   "inputs": 564,
+   "leaves": 194789
+  }
+ }
+}

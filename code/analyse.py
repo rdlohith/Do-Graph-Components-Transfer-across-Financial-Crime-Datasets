@@ -30,6 +30,7 @@ EFFECTS = [('message passing', [(m, 'mlp') for m in ('gcn', 'gin', 'sage', 'sage
            ('what a transaction is described by', [('xgb_tuned_patterns', 'xgb_tuned_both'), ('hist', 'xgb_tuned_attr'), ('hist', 'mlp_struct'),
                                                    ('hist', 'xgb_tuned_patterns'), ('hist_patterns', 'hist')])]
 FEWER = {('Control', 'hist'): 3}  # planned with fewer seeds
+LATER = {('Elliptic', 'hist')}  # run after the family of 128 comparisons was fixed, see analyse_more.added
 
 
 def records(exps, name):
@@ -47,24 +48,25 @@ def test_rows(name, parts=('test',)):
     return [np.concatenate([np.load(os.path.join(d, f'{p}_{c}.npy')) for p in parts]) for c in ('y', 'cluster')]
 
 
-def scores(rec, parts=('test',)):
+def scores(rec, parts=('test',), last=0):
     f = np.load(rec['file'])
-    return np.concatenate([f[p] for p in parts])
+    return np.concatenate([f[p] for p in parts])[-last:]
 
 
-def ensemble(recs, parts):
+def ensemble(recs, parts, last=0):
     total = 0
     for r in recs:
-        total = total + 1 / (1 + np.exp(-scores(r, parts).astype(np.float64)))
+        total = total + 1 / (1 + np.exp(-scores(r, parts, last).astype(np.float64)))
     return total / len(recs)
 
 
-def study(name, exps=('main', 'boost', 'deep', 'deep_default'), reps=20000, parts=('test',), models=None, seeds=None, n_clusters=None, partial=False):
-    """Bootstrap of every model on one test set; seed ensembles are included as MODEL|ens."""
+def study(name, exps=('main', 'boost', 'deep', 'deep_default'), reps=20000, parts=('test',), models=None, seeds=None, n_clusters=None, partial=False, start=0):
+    """Bootstrap of every model on one test set, from row start on; seed ensembles are included as MODEL|ens."""
     recs = records(exps, name)
     if models:
         recs = {m: r for m, r in recs.items() if m in models}
-    y, cluster = test_rows(name, parts)
+    y, cluster = (v[start:] for v in test_rows(name, parts))
+    last = len(y) if start else 0
     full = max(len(r) for r in recs.values())
     sc = {}
     for m, r in recs.items():
@@ -72,9 +74,9 @@ def study(name, exps=('main', 'boost', 'deep', 'deep_default'), reps=20000, part
         if not partial and len(use) not in (1, FEWER.get((name, m)), full if seeds is None else len(seeds)):
             print(f'{name} {m}: {len(use)} of {full} seeds, skipped')
             continue
-        sc[m] = [functools.partial(scores, r[s], parts) for s in use]  # loaded one at a time
+        sc[m] = [functools.partial(scores, r[s], parts, last) for s in use]  # loaded one at a time
         if len(use) > 1:
-            sc[m + '|ens'] = [functools.partial(ensemble, [r[s] for s in use], parts)]
+            sc[m + '|ens'] = [functools.partial(ensemble, [r[s] for s in use], parts, last)]
     point, boot = I.bootstrap(sc, y, cluster, reps, n_clusters=n_clusters)
     return recs, point, boot, {'positives': int(y.sum()), 'rows': len(y), 'clusters': int(len(np.unique(cluster)))}
 
@@ -97,7 +99,7 @@ def effects(name, point, boot, draws, groups=EFFECTS):
     rows = []
     for g, pairs in groups:
         for a, b in pairs:
-            if a in point and b in point:
+            if a in point and b in point and not (groups is EFFECTS and {(name, a), (name, b)} & LATER):
                 row = {'dataset': name, 'group': g, 'a': a, 'b': b, **I.compare(boot[a], boot[b], point[a], point[b], draws)}
                 ea, eb = (k + '|ens' if k + '|ens' in point else k for k in (a, b))
                 row['ensemble'] = I.compare(boot[ea], boot[eb], point[ea], point[eb], draws)

@@ -169,6 +169,70 @@ Difference in test PR-AUC (first model minus second) with its 95% interval and t
 | Control | VGAT − MLP+struct | -0.0001 [-0.0004, +0.0002] | 3/10 | 1.000 |
 | Control | History transformer − MLP+struct | +0.0003 [-0.0001, +0.0008] | 3/3 | 1.000 |
 
+## References added after the main experiment
+
+`recent`: summary of the latest 64 transactions of both endpoints, the ones that the history transformer reads.
+
+| Model | HI-Small | LI-Small | TabFormer | Elliptic |
+|---|---|---|---|---|
+| XGBoost: + both + patterns, tuned | 0.276 [0.223, 0.332] | 0.0464 [0.0291, 0.0729] | – | – |
+| XGBoost: + recent transactions, tuned | 0.519 [0.448, 0.584] | 0.1606 [0.1100, 0.2219] | 0.717 [0.696, 0.737] | 0.751 [0.515, 0.863] |
+| XGBoost: all inputs, tuned | 0.516 [0.444, 0.582] | 0.1260 [0.0856, 0.1777] | – | – |
+| History transformer | 0.490 [0.421, 0.554] | 0.1589 [0.1091, 0.2211] | 0.480 [0.445, 0.515] | 0.485 [0.250, 0.694] |
+
+Holm's adjustment within these comparisons and the direct tests below (26 in all), and jointly with the main family:
+
+| Dataset | Comparison | Difference | Seeds in favour | Adjusted p | Jointly adjusted p |
+|---|---|---|---|---|---|
+| HI-Small | XGBoost: + both + patterns, tuned − XGBoost: + patterns, tuned | -0.081 [-0.118, -0.044] | 0/10 | 0.0026 | 0.0154 |
+| HI-Small | XGBoost: + both + patterns, tuned − XGBoost: + both, tuned | +0.197 [+0.161, +0.230] | 10/10 | 0.0026 | 0.0154 |
+| HI-Small | XGBoost: + recent transactions, tuned − XGBoost: + patterns, tuned | +0.161 [+0.127, +0.197] | 10/10 | 0.0026 | 0.0154 |
+| HI-Small | History transformer − XGBoost: + both + patterns, tuned | +0.213 [+0.172, +0.258] | 10/10 | 0.0026 | 0.0154 |
+| HI-Small | History transformer − XGBoost: + recent transactions, tuned | -0.029 [-0.050, -0.009] | 0/10 | 0.0408 | 0.5151 |
+| HI-Small | History transformer − XGBoost: all inputs, tuned | -0.026 [-0.052, -0.001] | 0/10 | 0.1840 | 1.0000 |
+| HI-Small | History+patterns − XGBoost: all inputs, tuned | +0.007 [-0.016, +0.029] | 8/10 | 1.0000 | 1.0000 |
+| HI-Small | XGBoost: all inputs, tuned − XGBoost: + both + patterns, tuned | +0.239 [+0.203, +0.277] | 10/10 | 0.0026 | 0.0154 |
+| LI-Small | XGBoost: + both + patterns, tuned − XGBoost: + patterns, tuned | +0.0026 [-0.0183, +0.0237] | 7/10 | 1.0000 | 1.0000 |
+| LI-Small | XGBoost: + both + patterns, tuned − XGBoost: + both, tuned | +0.0240 [+0.0079, +0.0478] | 10/10 | 0.0060 | 0.0580 |
+| LI-Small | XGBoost: + recent transactions, tuned − XGBoost: + patterns, tuned | +0.1168 [+0.0733, +0.1687] | 10/10 | 0.0026 | 0.0154 |
+| LI-Small | History transformer − XGBoost: + both + patterns, tuned | +0.1125 [+0.0708, +0.1630] | 10/10 | 0.0026 | 0.0154 |
+| LI-Small | History transformer − XGBoost: + recent transactions, tuned | -0.0017 [-0.0284, +0.0234] | 6/10 | 1.0000 | 1.0000 |
+| LI-Small | History transformer − XGBoost: all inputs, tuned | +0.0329 [+0.0049, +0.0645] | 9/10 | 0.1337 | 1.0000 |
+| LI-Small | History+patterns − XGBoost: all inputs, tuned | +0.0434 [+0.0139, +0.0772] | 10/10 | 0.0187 | 0.1802 |
+| LI-Small | XGBoost: all inputs, tuned − XGBoost: + both + patterns, tuned | +0.0796 [+0.0515, +0.1149] | 10/10 | 0.0026 | 0.0154 |
+| TabFormer | XGBoost: + recent transactions, tuned − XGBoost: attributes, tuned | +0.393 [+0.373, +0.413] | 10/10 | 0.0026 | 0.0154 |
+| TabFormer | History transformer − XGBoost: + recent transactions, tuned | -0.236 [-0.268, -0.205] | 0/10 | 0.0026 | 0.0154 |
+| Elliptic | XGBoost: + recent transactions, tuned − XGBoost: attributes, tuned | -0.014 [-0.025, -0.002] | 0/10 | 0.1572 | 1.0000 |
+| Elliptic | History transformer − XGBoost: + recent transactions, tuned | -0.266 [-0.415, -0.103] | 0/10 | 0.0052 | 0.0476 |
+| Elliptic | History transformer − XGBoost: attributes, tuned | -0.280 [-0.430, -0.119] | 0/10 | 0.0042 | 0.0372 |
+| Elliptic | History transformer − XGBoost: all 165 features, tuned | -0.299 [-0.449, -0.136] | 0/10 | 0.0026 | 0.0154 |
+| Elliptic | History transformer − MLP | -0.215 [-0.353, -0.067] | 2/10 | 0.0198 | 0.2288 |
+
+## Direct tests of transfer
+
+Effect on HI-Small minus the same effect on another dataset, in PR-AUC and as a log ratio of PR-AUC.
+
+| Effect | Other dataset | Difference | p | Log ratio | p |
+|---|---|---|---|---|---|
+| GraphSAGE − MLP | LI-Small | +0.030 [+0.018, +0.044] | 0.0001 | +0.40 [+0.23, +0.56] | 0.0001 |
+| GraphSAGE − MLP | TabFormer | +0.072 [+0.004, +0.145] | 0.0368 | +0.52 [+0.22, +0.87] | 0.0006 |
+| GraphSAGE − MLP | Elliptic | +0.135 [+0.052, +0.256] | 0.0018 | +0.51 [+0.32, +0.83] | 0.0003 |
+| SAGE-dir − MLP | LI-Small | +0.028 [+0.012, +0.047] | 0.0008 | +0.37 [+0.16, +0.58] | 0.0007 |
+| SAGE-dir − MLP | TabFormer | +0.050 [+0.001, +0.098] | 0.0471 | +0.42 [+0.15, +0.69] | 0.0026 |
+| SAGE-dir − MLP | Elliptic | +0.138 [+0.030, +0.287] | 0.0141 | +0.51 [+0.24, +0.89] | 0.0007 |
+| GAT − MLP | LI-Small | +0.016 [+0.002, +0.032] | 0.0252 | +0.23 [+0.03, +0.44] | 0.0206 |
+| GAT − MLP | TabFormer | +0.013 [-0.052, +0.074] | 0.6755 | +0.19 [-0.11, +0.48] | 0.2040 |
+| GAT − MLP | Elliptic | +0.057 [-0.004, +0.150] | 0.0664 | +0.25 [+0.05, +0.51] | 0.0138 |
+| GAT+struct − GAT | LI-Small | +0.004 [-0.008, +0.016] | 0.5970 | +0.08 [-0.11, +0.23] | 0.4592 |
+| GAT+struct − GAT | TabFormer | -0.021 [-0.097, +0.061] | 0.5824 | -0.05 [-0.36, +0.27] | 0.6892 |
+| GAT+struct − GAT | Elliptic | +0.103 [+0.010, +0.208] | 0.0137 | +0.20 [-0.03, +0.53] | 0.1145 |
+| MAGAT − GAT+struct | LI-Small | -0.000 [-0.008, +0.007] | 0.9448 | +0.00 [-0.11, +0.13] | 0.9738 |
+| MAGAT − GAT+struct | TabFormer | +0.007 [-0.058, +0.073] | 0.8485 | +0.02 [-0.23, +0.25] | 0.8864 |
+| MAGAT − GAT+struct | Elliptic | +0.017 [-0.067, +0.101] | 0.5234 | +0.03 [-0.16, +0.25] | 0.6676 |
+| VGAT − GAT+struct | LI-Small | +0.002 [-0.006, +0.010] | 0.6097 | +0.05 [-0.07, +0.18] | 0.4123 |
+| VGAT − GAT+struct | TabFormer | -0.011 [-0.057, +0.031] | 0.6327 | -0.03 [-0.22, +0.13] | 0.7546 |
+| VGAT − GAT+struct | Elliptic | -0.030 [-0.121, +0.062] | 0.7851 | -0.04 [-0.28, +0.16] | 0.8641 |
+
 ## Inductive and transductive evaluation
 
 Windows used for the graph / for the node profiles; mean over five seeds.
@@ -240,6 +304,7 @@ Difference between models under the same four settings:
 |---|---|---|---|---|---|
 | MLP | 0.784 | 0.727 | 0.679 | 0.084 | 0.264 |
 | MLP+struct | 0.786 | 0.746 | 0.705 | 0.110 | 0.317 |
+| GraphSAGE | 0.709 | 0.685 | 0.624 | 0.089 | 0.140 |
 | SAGE-dir | 0.751 | 0.712 | 0.649 | 0.116 | 0.172 |
 | GAT | 0.734 | 0.714 | 0.669 | 0.163 | 0.237 |
 | GAT+struct | 0.736 | 0.732 | 0.669 | 0.143 | 0.255 |
@@ -247,6 +312,7 @@ Difference between models under the same four settings:
 | VGAT | 0.726 | 0.716 | 0.674 | 0.196 | 0.288 |
 | XGBoost: attributes, tuned | 0.635 | 0.718 | 0.719 | 0.031 | 0.066 |
 | XGBoost: + both, tuned | 0.795 | 0.859 | 0.839 | 0.013 | 0.051 |
+| XGBoost: + recent transactions, tuned | 0.949 | 0.955 | 0.907 | 0.395 | 0.354 |
 | History transformer | 0.933 | 0.856 | 0.837 | 0.047 | 0.176 |
 | XGBoost: attributes, tuned @nochip | 0.562 | 0.719 | 0.722 | 0.298 | 0.201 |
 | XGBoost: + both, tuned @nochip | 0.753 | 0.859 | 0.841 | 0.101 | 0.245 |
@@ -258,6 +324,8 @@ Difference between models under the same four settings:
 | MAGAT @nochip | 0.714 | 0.760 | 0.747 | 0.178 | 0.322 |
 | VGAT @nochip | 0.716 | 0.761 | 0.757 | 0.201 | 0.320 |
 | History transformer @nochip | 0.928 | 0.941 | 0.896 | 0.359 | 0.582 |
+| GraphSAGE @nochip | 0.691 | 0.726 | 0.672 | 0.095 | 0.209 |
+| XGBoost: + recent transactions, tuned @nochip | 0.951 | 0.956 | 0.900 | 0.627 | 0.567 |
 
 ## Equal tuning
 
@@ -487,3 +555,73 @@ Minority-class F1 (%) and PR-AUC over five seeds, with the post-simulation tail 
 | `sage@graph0.1` | 0.0629 [0.0616, 0.0643] | +0.0202 [+0.0190, +0.0215] |
 | `gat@graph0.1` | 0.0647 [0.0633, 0.0662] | +0.0219 [+0.0206, +0.0233] |
 | `vgat@graph0.1` | 0.0643 [0.0629, 0.0658] | +0.0214 [+0.0202, +0.0228] |
+
+## Planted follow-up transactions in the control
+
+`@futureX_W`: the frauds of a share X are followed by three unlabelled transfers of the sender; graph and profiles from window W.
+
+| Model and windows | Test PR-AUC | Gain over the training window |
+|---|---|---|
+| `mlp` | 0.0431 [0.0424, 0.0437] | – |
+| `sage` | 0.0427 [0.0421, 0.0433] | – |
+| `gat` | 0.0428 [0.0422, 0.0434] | – |
+| `vgat` | 0.0428 [0.0422, 0.0435] | – |
+| `mlp@all` | 0.0431 [0.0425, 0.0437] | +0.0000 [-0.0006, +0.0006] |
+| `sage@all` | 0.0432 [0.0426, 0.0438] | +0.0005 [+0.0001, +0.0009] |
+| `gat@all` | 0.0432 [0.0426, 0.0438] | +0.0004 [-0.0001, +0.0009] |
+| `vgat@all` | 0.0433 [0.0427, 0.0440] | +0.0005 [-0.0000, +0.0010] |
+| `mlp@future1_all` | 0.0859 [0.0843, 0.0875] | +0.0428 [+0.0414, +0.0443] |
+| `sage@future1_all` | 0.0858 [0.0842, 0.0875] | +0.0431 [+0.0417, +0.0445] |
+| `gat@future1_all` | 0.0860 [0.0845, 0.0877] | +0.0432 [+0.0419, +0.0447] |
+| `vgat@future1_all` | 0.1051 [0.1033, 0.1070] | +0.0623 [+0.0607, +0.0639] |
+| `mlp@future1_train` | 0.0385 [0.0379, 0.0391] | -0.0046 [-0.0050, -0.0041] |
+| `sage@future1_train` | 0.0385 [0.0380, 0.0391] | -0.0042 [-0.0047, -0.0037] |
+| `gat@future1_train` | 0.0383 [0.0377, 0.0389] | -0.0045 [-0.0051, -0.0039] |
+| `vgat@future1_train` | 0.0380 [0.0374, 0.0386] | -0.0049 [-0.0053, -0.0044] |
+| `mlp@future0.1_all` | 0.0459 [0.0451, 0.0466] | +0.0028 [+0.0023, +0.0033] |
+| `sage@future0.1_all` | 0.0459 [0.0452, 0.0467] | +0.0032 [+0.0027, +0.0038] |
+| `gat@future0.1_all` | 0.0456 [0.0449, 0.0463] | +0.0028 [+0.0023, +0.0033] |
+| `vgat@future0.1_all` | 0.0476 [0.0469, 0.0484] | +0.0048 [+0.0042, +0.0055] |
+| `mlp@future0.01_all` | 0.0432 [0.0425, 0.0438] | +0.0001 [-0.0005, +0.0006] |
+| `sage@future0.01_all` | 0.0433 [0.0427, 0.0440] | +0.0006 [+0.0002, +0.0010] |
+| `gat@future0.01_all` | 0.0432 [0.0426, 0.0438] | +0.0004 [-0.0000, +0.0009] |
+| `vgat@future0.01_all` | 0.0432 [0.0426, 0.0439] | +0.0004 [-0.0001, +0.0009] |
+
+## Stopping rule and skip connection on TabFormer
+
+`@p40`: patience of 40 instead of 200 gradient steps. `@epoch`: batches of 32,768 with ten legitimate rows per fraud and a patience of six epochs (42 steps). `@noskip`: attention layer without its skip connection.
+
+| Model | Test PR-AUC | Range | Change |
+|---|---|---|---|
+| `mlp` | 0.270 [0.232, 0.308] | 0.166–0.353 | – |
+| `gat` | 0.271 [0.222, 0.320] | 0.150–0.368 | – |
+| `gat_struct` | 0.295 [0.236, 0.351] | 0.126–0.394 | – |
+| `magat` | 0.288 [0.249, 0.326] | 0.194–0.328 | – |
+| `vgat` | 0.307 [0.271, 0.345] | 0.255–0.369 | – |
+| `mlp@p40` | 0.283 [0.228, 0.331] | 0.094–0.379 | +0.013 [-0.037, +0.052] |
+| `gat@p40` | 0.309 [0.271, 0.349] | 0.236–0.383 | +0.038 [+0.010, +0.070] |
+| `gat_struct@p40` | 0.314 [0.268, 0.360] | 0.224–0.395 | +0.018 [-0.023, +0.053] |
+| `magat@p40` | 0.301 [0.266, 0.337] | 0.230–0.340 | +0.013 [-0.012, +0.041] |
+| `vgat@p40` | 0.303 [0.259, 0.346] | 0.163–0.369 | -0.004 [-0.041, +0.020] |
+| `gat@noskip` | 0.050 [0.012, 0.102] | 0.009–0.208 | -0.221 [-0.289, -0.148] |
+| `gat_struct@noskip` | 0.040 [0.016, 0.077] | 0.007–0.180 | -0.255 [-0.318, -0.187] |
+| `magat@noskip` | 0.122 [0.059, 0.190] | 0.010–0.289 | -0.167 [-0.226, -0.108] |
+| `vgat@noskip` | 0.250 [0.185, 0.314] | 0.093–0.409 | -0.058 [-0.127, +0.011] |
+| `mlp@epoch` | 0.283 [0.242, 0.327] | 0.198–0.373 | +0.013 [-0.025, +0.054] |
+| `gat@epoch` | 0.293 [0.258, 0.331] | 0.235–0.369 | +0.022 [-0.027, +0.074] |
+| `gat_struct@epoch` | 0.297 [0.237, 0.351] | 0.112–0.376 | +0.002 [-0.078, +0.076] |
+| `magat@epoch` | 0.271 [0.228, 0.313] | 0.152–0.356 | -0.017 [-0.064, +0.025] |
+| `vgat@epoch` | 0.309 [0.275, 0.344] | 0.224–0.356 | +0.002 [-0.036, +0.040] |
+
+## Daily updates on TabFormer
+
+| Model | Frozen after training | Updated daily | Change |
+|---|---|---|---|
+| MLP | 0.255 [0.205, 0.299] | 0.330 [0.303, 0.357] | +0.075 [+0.041, +0.113] |
+| MLP+struct | 0.338 [0.273, 0.412] | 0.344 [0.302, 0.389] | +0.006 [-0.073, +0.093] |
+| GraphSAGE | 0.216 [0.128, 0.296] | 0.356 [0.317, 0.392] | +0.140 [+0.052, +0.233] |
+| SAGE-dir | 0.227 [0.181, 0.280] | 0.370 [0.339, 0.401] | +0.144 [+0.082, +0.199] |
+| GAT | 0.290 [0.222, 0.354] | 0.352 [0.309, 0.390] | +0.062 [-0.019, +0.135] |
+| GAT+struct | 0.259 [0.177, 0.344] | 0.329 [0.293, 0.364] | +0.069 [-0.027, +0.153] |
+| MAGAT | 0.304 [0.272, 0.337] | 0.325 [0.297, 0.353] | +0.020 [-0.006, +0.046] |
+| VGAT | 0.300 [0.259, 0.343] | 0.318 [0.274, 0.357] | +0.017 [-0.039, +0.071] |

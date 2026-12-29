@@ -26,15 +26,18 @@ for d in HI-Small LI-Small Elliptic TabFormer; do python boost.py $d both; done
 for d in Elliptic TabFormer; do python boost.py $d attr; done
 python boost.py Elliptic agg
 for d in HI-Small LI-Small; do python boost.py $d patterns; done
+for d in HI-Small LI-Small; do for i in full recent all; do python boost.py $d $i --device cuda; done; done
+for d in TabFormer Elliptic; do python boost.py $d recent --device cuda; done
 
 # deep tabular and history models
 for d in HI-Small LI-Small; do for m in tabm_both tabm_patterns hist hist_patterns; do python deep.py $d $m; done; done
 for m in tabm_attr tabm_both hist; do python deep.py TabFormer $m; done
-for m in tabm_both tabm_agg; do python deep.py Elliptic $m; done
+for m in tabm_both tabm_agg hist; do python deep.py Elliptic $m; done
 python deep.py Control hist --default --seeds 7 17 27
 
 # transaction-level GNN, daily graph, deliberate leak, equal tuning
 for d in HI-Small LI-Small; do python txgnn.py $d; python daily.py $d; done
+python daily_cards.py
 python leak.py
 for d in HI-Small LI-Small TabFormer Elliptic; do python tune.py $d; done
 
@@ -55,14 +58,22 @@ done
 for i in 0 1 2 3 4; do
   python train.py rolling roll$i --models $CORE --seeds $S
   for f in attr both; do python boost.py roll$i $f --exp rolling_boost --seeds 7 17 27; done
+  python boost.py roll$i recent --exp rolling_boost --seeds 7 17 27 --device cuda
   python deep.py roll$i hist --seeds 7 17 27
 done
 # the same windows and the main split without the chip and swipe indicators
 for d in TabFormer roll0 roll1 roll2 roll3 roll4; do
-  python train.py nochip $d --models mlp mlp_struct sage_dir gat gat_struct magat vgat --tag @nochip --drop 2 4 --seeds $S
+  python train.py nochip $d --models $CORE --tag @nochip --drop 2 4 --seeds $S
   python deep.py $d hist --drop 2 4 --tag @nochip --seeds 7 17 27
   for f in attr both; do python boost.py $d $f --exp nochip --drop 2 4 --tag @nochip --seeds 7 17 27; done
+  python boost.py $d recent --exp nochip --drop 2 4 --tag @nochip --seeds 7 17 27 --device cuda
 done
+
+# unlabelled later transactions planted in the control
+F="--models mlp sage gat vgat --seeds 7 17 27"
+python future.py
+python train.py future Control $F --graph all --profiles all --tag @all
+for w in future1_train future1_all future0.1_all future0.01_all; do python train.py future Control $F --graph $w --profiles $w --tag @$w; done
 
 # depth and normalisation
 python train.py ablation HI-Small --models gat --tag @d1 --cfg '{"depth":1}'
@@ -75,8 +86,15 @@ for m in gat_struct magat vgat; do
   python train.py crossed TabFormer --models $(echo gat_struct magat vgat | tr ' ' '\n' | grep -vx $m) --tag @${m}_settings --cfg "$cfg"
 done
 
+# stopping rule and skip connection
+G="gat gat_struct magat vgat"
+python train.py stall TabFormer --models mlp $G --tag @p40 --cfg '{"patience":40}'
+python train.py stall TabFormer --models $G --tag @noskip --cfg '{"skip":false}'
+python train.py stall TabFormer --models mlp $G --tag @epoch --cfg '{"batch":32768,"neg":10,"patience":42,"eval_every":7}'
+
 # statistics, tables and figures
 python analyse.py
-python analyse_more.py trans trans_gates rolling nochip gap leak tuned crossed ablation gates
+python analyse_more.py trans trans_gates rolling nochip gap leak tuned crossed ablation gates transfer added known_entities daily_cards future stall
+python cost.py
 python make_results.py
 python make_figures.py

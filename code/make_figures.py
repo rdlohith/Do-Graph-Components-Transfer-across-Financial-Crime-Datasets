@@ -12,6 +12,7 @@ RES, OUT = os.path.join(HERE, '..', 'results'), os.path.join(HERE, '..', 'figure
 NAMES = {'mlp': 'MLP', 'mlp_struct': 'MLP+struct', 'gcn': 'GCN', 'gin': 'GIN', 'sage': 'GraphSAGE', 'sage_dir': 'SAGE-dir', 'gat': 'GAT',
          'gat_struct': 'GAT+struct', 'magat': 'MAGAT', 'magat_reach': 'MAGAT-reach', 'magat_motif4': 'MAGAT-motif4', 'magat_aux': 'MAGAT-aux', 'vgat': 'VGAT',
          'xgb_tuned_attr': 'XGB: attributes', 'xgb_tuned_both': 'XGB: + both', 'xgb_tuned_agg': 'XGB: all 165', 'xgb_tuned_patterns': 'XGB: + patterns',
+         'xgb_tuned_full': 'XGB: + both + patterns', 'xgb_tuned_recent': 'XGB: + recent', 'xgb_tuned_all': 'XGB: all inputs',
          'tabm_attr': 'TabM: attributes', 'tabm_both': 'TabM: + both', 'tabm_agg': 'TabM: all 165', 'tabm_patterns': 'TabM: + patterns',
          'hist': 'History transf.', 'hist_patterns': 'History+patterns'}
 HUE = lambda m: C['vermillion'] if m.startswith('xgb') else C['green'] if m.startswith(('tabm', 'hist')) else C['blue']
@@ -22,7 +23,8 @@ def load(n):
 
 
 def performance():
-    M = load('main')['models']
+    M, new = load('main')['models'], load('added')
+    M = {d: {**M[d], **new.get(d, {'models': {}})['models']} for d in M}
     fig, ax = plt.subplots(2, 2, figsize=(7.1, 7.9))
     for a, d in zip(ax.flat, ('HI-Small', 'LI-Small', 'TabFormer', 'Elliptic')):
         ms = [m for m in NAMES if m in M[d]]
@@ -50,7 +52,7 @@ PAIRS = [('Message passing', [('sage', 'mlp'), ('sage_dir', 'mlp'), ('gat', 'mlp
 def components():
     E = {(r['dataset'], r['a'], r['b']): r for r in load('main')['effects']}
     ds = [d for d in ('HI-Small', 'LI-Small', 'TabFormer', 'Elliptic') if (d, 'gat', 'mlp') in E]
-    fig, ax = plt.subplots(1, len(ds), figsize=(7.1, 3.5), sharey=True)
+    fig, ax = plt.subplots(1, len(ds), figsize=(7.1, 3.0), sharey=True)
     y, lab, cut = [], [], []
     for g, ps in PAIRS:
         for p in ps:
@@ -82,7 +84,7 @@ def transductive():
     ms = ['mlp', 'mlp_struct', 'sage', 'sage_dir', 'gat', 'gat_struct', 'magat', 'vgat', 'xgb_tuned_both']
     look = {'train/train': ('Neither', 'o', 'white', 'black'), 'all/train': ('Graph', '^', C['blue'], C['blue']),
             'train/all': ('Profiles', 's', C['vermillion'], C['vermillion']), 'all/all': ('Graph and profiles', 'D', C['green'], C['green'])}
-    fig, ax = plt.subplots(1, len(ds), figsize=(7.1, 3.1), sharey=True)
+    fig, ax = plt.subplots(1, len(ds), figsize=(7.1, 2.75), sharey=True)
     for a, d in zip(np.atleast_1d(ax), ds):
         for i, m in enumerate(ms):
             x = {c: R[d]['cells'][c][m]['mean'] for c in look if m in R[d]['cells'].get(c, {})}
@@ -105,13 +107,13 @@ def transductive():
 def windows():
     F = load('nochip')['folds']
     fs = [f'roll{i}' for i in range(5)]
-    lines = [('hist', C['green'], 'o'), ('xgb_tuned_attr', C['vermillion'], 's'), ('mlp_struct', C['blue'], '^'), ('vgat', 'black', 'D')]
-    fig, ax = plt.subplots(1, 2, figsize=(7.1, 2.9), sharey=True)
+    lines = [('hist', C['green'], 'o'), ('xgb_tuned_recent', C['orange'], 'v'), ('xgb_tuned_attr', C['vermillion'], 's'), ('mlp_struct', C['blue'], '^'), ('vgat', 'black', 'D')]
+    fig, ax = plt.subplots(1, 2, figsize=(7.1, 2.3), sharey=True)
     for a, tag, t in zip(ax, ('', '@nochip'), ('With the channel indicators', 'Without the chip and swipe indicators')):
         a.axvspan(2.5, 4.5, color='0.94', zorder=0)
         for k, (m, c, mk) in enumerate(lines):
             v = [F[f]['models'][m + tag] for f in fs]
-            x = np.arange(5) + (k - 1.5) * 0.06
+            x = np.arange(5) + (k - 2) * 0.06
             a.vlines(x, [q['min'] for q in v], [q['max'] for q in v], color=c, lw=1, alpha=0.6)
             a.plot(x, [q['mean'] for q in v], color=c, marker=mk, ms=5, lw=1.6, label=NAMES[m])
         a.set_title(t, loc='left', fontweight='bold')
@@ -121,7 +123,7 @@ def windows():
     ax[0].set_ylabel('Test PR-AUC')
     ax[1].text(3.5, 0.95, 'test frauds mostly chip', ha='center', fontsize=7.5, color='0.35')
     ax[0].text(3.5, 0.95, 'test frauds mostly chip', ha='center', fontsize=7.5, color='0.35')
-    fig.legend(*ax[0].get_legend_handles_labels(), loc='upper center', ncol=4, bbox_to_anchor=(0.5, 1.03))
+    fig.legend(*ax[0].get_legend_handles_labels(), loc='upper center', ncol=5, bbox_to_anchor=(0.5, 1.03))
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     save(fig, OUT, 'fig_windows')
 

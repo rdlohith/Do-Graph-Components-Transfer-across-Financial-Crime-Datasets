@@ -28,12 +28,12 @@ class Fake:
 
 g = Fake()
 g.dev, g.ef, g.pat, g.y = dev, torch.randn(n, 6), None, torch.zeros(n)
-g.hist = h
+g.hist, g.past = h, g.ef
 m = D.Hist(g, {**D.HIST, 'len': 8}).eval()
 a = m(ix[:2000]).detach()
 cut = ts[1000]
 later = torch.as_tensor(ts >= cut)
-g.ef = torch.where(later[:, None], g.ef + 5, g.ef)
+g.ef = g.past = torch.where(later[:, None], g.ef + 5, g.ef)
 b = m(ix[:2000]).detach()
 before = torch.as_tensor(ts[:2000] < cut)
 assert torch.allclose(a[before], b[before], atol=1e-6) and (a - b)[~before].abs().max() > 1e-3

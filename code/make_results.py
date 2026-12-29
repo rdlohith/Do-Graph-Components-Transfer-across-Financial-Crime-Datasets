@@ -6,7 +6,9 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 NAMES = {'mlp': 'MLP', 'mlp_struct': 'MLP+struct', 'gcn': 'GCN', 'gin': 'GIN', 'sage': 'GraphSAGE', 'sage_dir': 'SAGE-dir', 'gat': 'GAT',
          'gat_struct': 'GAT+struct', 'magat': 'MAGAT', 'magat_reach': 'MAGAT-reach', 'magat_motif4': 'MAGAT-motif4', 'magat_aux': 'MAGAT-aux', 'vgat': 'VGAT',
          'xgb_attr': 'XGBoost: attributes', 'xgb_both': 'XGBoost: + both', 'xgb_tuned_attr': 'XGBoost: attributes, tuned', 'xgb_tuned_both': 'XGBoost: + both, tuned',
-         'xgb_tuned_agg': 'XGBoost: all 165 features, tuned', 'xgb_tuned_patterns': 'XGBoost: + patterns, tuned', 'tabm_attr': 'TabM: attributes', 'tabm_both': 'TabM: + both',
+         'xgb_tuned_agg': 'XGBoost: all 165 features, tuned', 'xgb_tuned_patterns': 'XGBoost: + patterns, tuned',
+         'xgb_tuned_full': 'XGBoost: + both + patterns, tuned', 'xgb_tuned_recent': 'XGBoost: + recent transactions, tuned', 'xgb_tuned_all': 'XGBoost: all inputs, tuned',
+         'tabm_attr': 'TabM: attributes', 'tabm_both': 'TabM: + both',
          'tabm_agg': 'TabM: all 165 features', 'tabm_patterns': 'TabM: + patterns', 'hist': 'History transformer', 'hist_patterns': 'History+patterns',
          'txgnn_frozen': 'Transaction GNN, frozen graph', 'txgnn_daily': 'Transaction GNN, daily updates', 'txgnn_published': 'Transaction GNN, benchmark protocol'}
 DATA = ('HI-Small', 'LI-Small', 'TabFormer', 'Elliptic', 'Control')
@@ -39,6 +41,20 @@ def main():
     out += ['## Paired comparisons', '', 'Difference in test PR-AUC (first model minus second) with its 95% interval and the *p*-value after Holm\'s adjustment over all comparisons.', '']
     out += table(['Dataset', 'Comparison', 'Difference', 'Seeds in favour', 'Adjusted p'],
                  [[e['dataset'], f'{NAMES[e["a"]]} − {NAMES[e["b"]]}', diff(e, digits.get(e['dataset'], 3)), f'{e["seeds_favouring"]}/{e["seeds"]}', f'{e["p_holm"]:.3f}'] for e in M['effects']])
+    A = load('added')
+    if A:
+        out += ['## References added after the main experiment', '', '`recent`: summary of the latest 64 transactions of both endpoints, the ones that the history transformer reads.', '']
+        rows = [(d, r) for d in DATA if d in A for r in A[d]['effects']]
+        new = {m for d in DATA if d in A for m in A[d]['models'] if m not in M['models'][d]}
+        out += table(['Model', *DATA[:4]], [[NAMES[m], *(cell(A[d]['models'].get(m), digits.get(d, 3)) for d in DATA[:4])] for m in NAMES if m in new])
+        out += [f'Holm\'s adjustment within these comparisons and the direct tests below ({A["family"]} in all), and jointly with the main family:', '']
+        out += table(['Dataset', 'Comparison', 'Difference', 'Seeds in favour', 'Adjusted p', 'Jointly adjusted p'],
+                     [[d, f'{NAMES[r["a"]]} − {NAMES[r["b"]]}', diff(r, digits.get(d, 3)), f'{r["seeds_favouring"]}/{r["seeds"]}', f'{r["p_holm"]:.4f}', f'{r["p_holm_joint"]:.4f}'] for d, r in rows])
+    D = load('transfer')
+    if D:
+        out += ['## Direct tests of transfer', '', 'Effect on HI-Small minus the same effect on another dataset, in PR-AUC and as a log ratio of PR-AUC.', '']
+        out += table(['Effect', 'Other dataset', 'Difference', 'p', 'Log ratio', 'p'], [[' − '.join(NAMES[m] for m in k.split('|')[0].split('-')), k.split('|')[1], diff(v['absolute']), f'{v["absolute"]["p"]:.4f}',
+                                                                                diff(v['log_ratio'], 2), f'{v["log_ratio"]["p"]:.4f}'] for k, v in D.items()])
     T = load('trans')
     if T:
         cs = ('train/train', 'all/train', 'train/all', 'all/all')
@@ -72,6 +88,18 @@ def main():
     if L:
         out += ['## Planted leak in the control', '']
         out += table(['Model and leak', 'Test PR-AUC', 'Gain'], [[f'`{m}`', cell(v, 4), diff(L['gain'].get(m), 4)] for m, v in L['models'].items()])
+    F = load('future')
+    if F:
+        out += ['## Planted follow-up transactions in the control', '', '`@futureX_W`: the frauds of a share X are followed by three unlabelled transfers of the sender; graph and profiles from window W.', '']
+        out += table(['Model and windows', 'Test PR-AUC', 'Gain over the training window'], [[f'`{m}`', cell(v, 4), diff(F['gain'].get(m), 4)] for m, v in F['models'].items()])
+    P = load('stall')
+    if P:
+        out += ['## Stopping rule and skip connection on TabFormer', '', '`@p40`: patience of 40 instead of 200 gradient steps. `@epoch`: batches of 32,768 with ten legitimate rows per fraud and a patience of six epochs (42 steps). `@noskip`: attention layer without its skip connection.', '']
+        out += table(['Model', 'Test PR-AUC', 'Range', 'Change'], [[f'`{m}`', cell(v), f'{min(v["per_seed"]):.3f}–{max(v["per_seed"]):.3f}', diff(P['change'].get(m))] for m, v in P['models'].items()])
+    Y = load('daily_cards')
+    if Y:
+        out += ['## Daily updates on TabFormer', '']
+        out += table(['Model', 'Frozen after training', 'Updated daily', 'Change'], [[NAMES[m], cell(Y['frozen']['models'][m]), cell(Y['daily']['models'][m]), diff(e)] for m, e in Y['gain'].items()])
     with open(os.path.join(ROOT, 'RESULTS.md'), 'w', encoding='utf8', newline='\n') as f:
         f.write('\n'.join(out))
 

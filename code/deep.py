@@ -5,7 +5,8 @@ tabm_INPUTS     TabM, a parameter-efficient ensemble of 32 MLPs over piecewise-l
                 XGBoost receives (attr, both, patterns, agg)
 hist            transformer over the latest transactions of the sender and of the receiver, in the manner of DyGFormer:
                 one token per past transaction with its attributes, age, direction and how often its counterparty occurs
-                in either history; only transactions with an earlier time stamp are visible
+                in either history; only transactions with an earlier time stamp are visible. On Elliptic the
+                histories are the earlier transactions of the same Bitcoin addresses (recent.py)
 hist_patterns   the same with the streaming subgraph patterns of the scored transaction
 usage: python deep.py DATASET MODEL [--trials 30] [--seeds ...] [--default]
 """
@@ -55,7 +56,8 @@ class Rows:
         ef = torch.from_numpy(np.delete(col('ef'), list(drop), 1) if drop else col('ef'))
         tr = slice(*self.at['train'])
         m, s = ef[tr].mean(0), ef[tr].std(0)
-        self.ef = ((ef - m) / torch.where(s > 0, s, 1)).clamp(-20, 20).to(dev).half()[:, s > 0]
+        self.keep_ef = s > 0
+        self.ef = ((ef - m) / torch.where(s > 0, s, 1)).clamp(-20, 20).to(dev).half()[:, self.keep_ef]
         self.node = self.pat = None
         if inputs in ('both', 'agg'):
             p = np.load(os.path.join(d, 'profiles_train.npz'))
@@ -219,7 +221,7 @@ class Hist(nn.Module):
             count = [((cp.unsqueeze(2) == h[z][3].unsqueeze(1)) & h[z][1].unsqueeze(1)).sum(2) for z in (side, 1 - side)]
             a = age.float().clamp(min=0)
             w = a.unsqueeze(2) * self.freq
-            f = torch.cat([ef[r].float(), w.cos(), w.sin(), torch.stack([a.log1p() / 5, sent.float(), (cp == other[side].unsqueeze(1)).float(),
+            f = torch.cat([g.past[r].float(), w.cos(), w.sin(), torch.stack([a.log1p() / 5, sent.float(), (cp == other[side].unsqueeze(1)).float(),
                                                                        count[0].float().log1p(), count[1].float().log1p()], 2)], 2)
             parts.append(self.tok(f) + self.kind[1 + side])
             ok.append(valid)
@@ -319,8 +321,8 @@ def main(name, kind, trials, seeds, default, extra, drop=(), tag=''):
     inputs = 'patterns' if kind.endswith('patterns') else kind.split('_')[1] if '_' in kind else 'attr'
     data = Rows(name, inputs, drop=drop)
     if kind.startswith('hist'):
-        h = endpoints(name)
-        data.hist = History(h['ts'], h['s'], h['t'], data.dev)
+        import recent
+        recent.attach(data)
     roll = name.startswith('roll')
     key, cfg = f'{"TabFormer" if roll else name}/{kind}', extra
     if not default:

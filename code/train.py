@@ -22,6 +22,7 @@ RUNS = os.path.join(os.path.dirname(HERE), 'results', 'runs')
 SEEDS = [7, 17, 27, 37, 47, 57, 67, 77, 87, 97]
 CFG = {'hid': 64, 'depth': 2, 'heads': 4, 'drop': 0.3, 'lr': 2e-3, 'wd': 1e-4, 'neg': 30, 'batch': 8192,
        'eval_every': 10, 'patience': 200, 'max_steps': 3000}
+CACHE_LIMIT = 5 * 2 ** 30
 CORE = ['mlp', 'mlp_struct', 'sage', 'sage_dir', 'gat', 'gat_struct', 'magat', 'vgat']
 LADDER = ['mlp', 'mlp_struct', 'gcn', 'gin', 'sage', 'sage_dir', 'gat', 'gat_struct', 'magat', 'magat_reach', 'vgat']
 
@@ -81,7 +82,7 @@ def fit(data, kind, seed, cfg=CFG, cyc=None, report=None):
     c = {**CFG, **cfg}
     x, prof = data.inputs(kind)
     model = N.Net(kind, x.shape[1], data.tx['train']['ef'].shape[1], prof[0].shape[1] if prof else None, hid=c['hid'],
-                  depth=c['depth'], heads=c['heads'], drop=c['drop']).to(data.dev)
+                  depth=c['depth'], heads=c['heads'], drop=c['drop'], skip=c.get('skip', True)).to(data.dev)
     opt = torch.optim.Adam(model.parameters(), lr=c['lr'], weight_decay=c['wd'], foreach=True)
     t, pos, neg = data.tx['train'], data.pos, data.neg
     k = min(len(neg), c['neg'] * len(pos))
@@ -105,6 +106,8 @@ def fit(data, kind, seed, cfg=CFG, cyc=None, report=None):
             loss.backward()
             opt.step()
             step += 1
+            if torch.cuda.memory_reserved() > CACHE_LIMIT:  # blocks of changing size fill the card and spill into main memory
+                torch.cuda.empty_cache()
             if step % c['eval_every'] == 0:
                 ap = N.average_precision(predict(model, data, x, prof, 'val'), data.tx['val']['y'])
                 curve.append(round(ap, 5))

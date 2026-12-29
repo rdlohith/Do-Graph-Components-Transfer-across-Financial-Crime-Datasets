@@ -184,14 +184,14 @@ class GAT(nn.Module):
     """Graph attention with self-loops and a linear skip connection; gate_dim adds a bias to the attention logits that
     is computed from the two endpoints' profiles."""
 
-    def __init__(self, d_in, d_out, heads, gate_dim=None):
+    def __init__(self, d_in, d_out, heads, gate_dim=None, skip=True):
         super().__init__()
         self.h, self.c = heads, d_out
-        self.lin, self.res = (nn.Linear(d_in, heads * d_out, bias=False) for _ in range(2))
+        self.lin, self.res = nn.Linear(d_in, heads * d_out, bias=False), nn.Linear(d_in, heads * d_out, bias=False) if skip else None
         self.a_src, self.a_dst = (nn.Parameter(torch.empty(1, heads, d_out)) for _ in range(2))
         self.bias = nn.Parameter(torch.zeros(heads * d_out))
         self.gate = nn.ModuleList([nn.Linear(2 * gate_dim + 1, 16), nn.Linear(16, heads)]) if gate_dim else None
-        for p in (self.lin.weight, self.res.weight, self.a_src, self.a_dst):
+        for p in (self.lin.weight, *([self.res.weight] if skip else []), self.a_src, self.a_dst):
             nn.init.xavier_uniform_(p)
         self.last_gate = None
 
@@ -218,7 +218,7 @@ class GAT(nn.Module):
         ex = (e - top.index_select(0, b.dst)).exp()
         total = torch.zeros((b.n_out, self.h), device=x.device).index_add(0, b.dst, ex)
         out = AttSum.apply(xw, ex / total.index_select(0, b.dst), b).reshape(b.n_out, -1)
-        return out + self.bias + self.res(x[b.own])
+        return out + self.bias + (self.res(x[b.own]) if self.res is not None else 0)
 
 
 # model -> (layer, structural profile among the inputs, profile the gate is conditioned on)
@@ -231,14 +231,14 @@ SPEC = {'mlp': ('dense', False, None), 'mlp_struct': ('dense', True, None),
 
 
 class Net(nn.Module):
-    def __init__(self, kind, d_node, d_edge, d_gate=None, hid=64, depth=2, heads=4, drop=0.3):
+    def __init__(self, kind, d_node, d_edge, d_gate=None, hid=64, depth=2, heads=4, drop=0.3, skip=True):
         super().__init__()
         layer = SPEC[kind][0]
         self.drop, self.convs, d, self.attention = drop, nn.ModuleList(), d_node, layer == 'gat'
         for i in range(depth):
             if layer == 'gat':
                 h = 1 if i == depth - 1 else heads
-                self.convs.append(GAT(d, hid, h, d_gate))
+                self.convs.append(GAT(d, hid, h, d_gate, skip))
                 d = hid * h
             else:
                 self.convs.append({'dense': Dense, 'gcn': GCN, 'gin': GIN, 'sage': SAGE, 'sage_dir': SAGEDir}[layer](d, hid))
