@@ -3,8 +3,9 @@ The ablation ladder on TabFormer with a graph that is refreshed every day: a tra
 window is scored from the pairs and profiles of all transactions before day D. A training day holds only about two
 frauds, so a training step draws a calendar month instead, in proportion to its frauds, and uses the graph and profiles
 from before that month. Early stopping looks at every tenth validation day. The test window opens partway through a day; the 2,934
-rows of that day have no snapshot and are not scored (none is a fraud).
-usage: python daily_cards.py [--models ...] [--seeds ...] [--build-only]
+rows of that day have no snapshot and are not scored (none is a fraud). With --frozen the training is the same, but validation and
+test rows are scored from the state at the end of the training window, which separates the monthly training from the fresher graph.
+usage: python daily_cards.py [--models ...] [--seeds ...] [--frozen] [--build-only]
 """
 import argparse
 import os
@@ -86,9 +87,9 @@ class Snapshot(T.Data):
 
 
 class Cards:
-    def __init__(self, dev='cuda'):
+    def __init__(self, dev='cuda', frozen=False):
         build()
-        self.dev, self.stats, self.cache = dev, None, {}
+        self.dev, self.stats, self.frozen = dev, None, None
         p = np.load(os.path.join(OUT, 'pairs.npz'))
         self.n = int(p['n'])
         self.s, self.t, self.first = (torch.tensor(p[k].astype(np.int64), device=dev) for k in ('src', 'dst', 'first'))
@@ -109,6 +110,8 @@ class Cards:
         self.months = [(k, a + torch.nonzero(y[a:b] == 1).squeeze(1), a + torch.nonzero(y[a:b] == 0).squeeze(1))
                        for k, a, b in ((k, *self.rows('train', k)) for k in self.tx['train']['snaps'][1:])]
         self.months = [m for m in self.months if len(m[1])]
+        if frozen:
+            self.frozen = Snapshot(self, self.tx['val']['snaps'][0])  # taken before the first validation row
 
     def profile(self, k):
         return torch.from_numpy(np.array(self.store[k])).to(self.dev).float()
@@ -126,7 +129,7 @@ class Cards:
         t, out, lab = self.tx[split], [], []
         for k in t['snaps'][::every]:
             a, b = self.rows(split, k)
-            snap = Snapshot(self, k, graph=model.graph)
+            snap = self.frozen or Snapshot(self, k, graph=model.graph)
             x, prof = snap.inputs(kind)
             nodes, at = torch.unique(torch.cat([t['src'][a:b], t['dst'][a:b]]), return_inverse=True)
             i, j = at.chunk(2)
@@ -181,12 +184,14 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('--models', nargs='*', default=T.CORE)
     ap.add_argument('--seeds', nargs='*', type=int, default=T.SEEDS[:5])
+    ap.add_argument('--frozen', action='store_true')
     ap.add_argument('--build-only', action='store_true')
     a = ap.parse_args()
     if a.build_only:
         build()
         raise SystemExit
-    data, log = Cards(), T.Log('daily', 'TabFormer')
+    kind = 'monthly' if a.frozen else 'daily'
+    data, log = Cards(frozen=a.frozen), T.Log(kind, 'TabFormer')
     for s in a.seeds:
         for m in a.models:
             if (m, s) in log.done:
@@ -195,5 +200,5 @@ if __name__ == '__main__':
             (v, yv), (t, yt) = data.predict(model, m, 'val'), data.predict(model, m, 'test')
             info.update({'val_pr_auc': N.average_precision(v, yv), **T.measures(v, yv, t, yt)})
             log.save(info, val=v.cpu().numpy(), test=t.cpu().numpy())
-            print(f'TabFormer daily {m} {s}: val {info["val_pr_auc"]:.4f} test {info["test_pr_auc"]:.4f} steps {info["steps"]} '
+            print(f'TabFormer {kind} {m} {s}: val {info["val_pr_auc"]:.4f} test {info["test_pr_auc"]:.4f} steps {info["steps"]} '
                   f'({info["best_step"]}) {info["seconds"]:.0f}s', flush=True)

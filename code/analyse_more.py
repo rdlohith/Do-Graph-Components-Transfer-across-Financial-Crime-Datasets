@@ -1,6 +1,7 @@
 """
 Secondary analyses, each with the cluster-and-seed bootstrap of the main experiment.
-usage: python analyse_more.py trans|trans_gates|rolling|nochip|gap|leak|tuned|ablation|gates|transfer|added|future|stall|daily_cards|known_entities [--B 20000] [--only DATASET ...]
+usage: python analyse_more.py NAME ... [--B 20000] [--only DATASET ...], where NAME is one of trans, trans_gates, rolling, nochip, gap, leak, tuned, crossed,
+ablation, gates, transfer, added, future, stall, daily_cards, known_entities, graph_recent, recent_parts, address_history, fraud_runs
 writes ../results/NAME.json; with --only, the other datasets in that file are kept
 """
 import argparse
@@ -276,12 +277,85 @@ def daily_cards(B):
     start = len(y) - len(M.scores(M.records(('daily',), 'TabFormer')['mlp'][7]))
     print(f'first {start} test rows left out, {int(y[:start].sum())} frauds')
     draws, res, keep = I.seed_draws(5, B), {}, {}
-    for c, e in (('frozen', 'main'), ('daily', 'daily')):
+    groups = M.EFFECTS + [('against an MLP with profiles', [('sage', 'mlp_struct'), ('sage_dir', 'mlp_struct')])]
+    for c, e in (('frozen', 'main'), ('monthly', 'monthly'), ('daily', 'daily')):
+        if not available(e, 'TabFormer'):
+            continue
         _, point, boot, _ = M.study('TabFormer', (e,), B, models=CORE, seeds=FIVE, start=start)
-        res[c], keep[c] = {'models': brief(point, boot, draws), 'effects': M.effects('TabFormer', point, boot, draws)}, (point, boot)
-    (p0, b0), (p1, b1) = keep['frozen'], keep['daily']
-    res['gain'] = {m: I.compare(b1[m], b0[m], p1[m], p0[m], draws) for m in CORE}
+        res[c], keep[c] = {'models': brief(point, boot, draws), 'effects': M.effects('TabFormer', point, boot, draws, groups)}, (point, boot)
+    change = lambda a, b: {m: I.compare(keep[a][1][m], keep[b][1][m], keep[a][0][m], keep[b][0][m], draws) for m in CORE}
+    # the whole gain, and its parts: monthly training steps on the frozen graph, then the fresher graph and profiles at scoring time
+    res['gain'] = change('daily', 'frozen')
+    if 'monthly' in keep:
+        res.update(gain_training=change('monthly', 'frozen'), gain_scoring=change('daily', 'monthly'))
     return res
+
+
+def graph_recent(B, only=('HI-Small', 'LI-Small', 'TabFormer', 'Elliptic')):
+    """Models with and without a graph when all of them read the summary of recent transactions."""
+    ms = ['mlp', 'mlp_struct', 'sage', 'sage_dir', 'gat_struct', 'magat', 'vgat']
+    r = lambda m: f'{m}@recent'
+    pairs = [(r(a), r(b)) for a, b in (('sage', 'mlp'), ('sage_dir', 'mlp'), ('mlp_struct', 'mlp'), ('sage', 'mlp_struct'), ('sage_dir', 'mlp_struct'), ('gat_struct', 'mlp_struct'),
+                                       ('magat', 'mlp_struct'), ('vgat', 'mlp_struct'), ('magat', 'gat_struct'), ('vgat', 'gat_struct'))]
+    pairs += [(r(m), m) for m in ms] + [(r(m), x) for m in ms for x in ('xgb_tuned_recent', 'hist')]
+    out = {}
+    for d in only:
+        if not available('graph_recent', d):
+            continue
+        recs, point, boot, _ = M.study(d, ('main', 'boost', 'deep', 'graph_recent'), B, models=ms + [r(m) for m in ms] + ['xgb_tuned_recent', 'hist'], partial=True)
+        draws = I.seed_draws(10, B)
+        rows = M.effects(d, point, boot, draws, [('recent', pairs)])
+        for x in rows:
+            x.pop('ensemble')
+        out[d] = {'models': brief(point, boot, draws), 'effects': {f'{x["a"]}-{x["b"]}': x for x in rows}}
+    return out
+
+
+def recent_parts(B, only=('TabFormer', 'HI-Small')):
+    """Boosting on parts of the summary of recent transactions, with the parameters tuned for the whole summary."""
+    out = {}
+    for d in only:
+        parts = [f'xgb_tuned_recent@{p}' for p in ('sender', 'receiver', 'content', 'timing')]
+        recs, point, boot, _ = M.study(d, ('boost', 'parts'), B, models=['xgb_tuned_attr', 'xgb_tuned_both', 'xgb_tuned_recent'] + parts, seeds=T.SEEDS[:3], partial=True)
+        draws = I.seed_draws(3, B)
+        out[d] = {'models': brief(point, boot, draws),
+                  'against_whole': {m: I.compare(boot[m], boot['xgb_tuned_recent'], point[m], point['xgb_tuned_recent'], draws) for m in parts if m in point}}
+        if 'xgb_tuned_attr' in point:
+            out[d]['against_attributes'] = {m: I.compare(boot[m], boot['xgb_tuned_attr'], point[m], point['xgb_tuned_attr'], draws) for m in parts if m in point}
+    return out
+
+
+def address_history(B):
+    """Elliptic: share of the transactions of each class with an earlier transaction at one of their input or output addresses."""
+    d = M.B.bdir('Elliptic')
+    has = np.load(os.path.join(d, 'history.npz'))['rows'][:, :, 0] >= 0  # the latest one comes first
+    out = {}
+    for k in ('train', 'val', 'test'):
+        node, y = (np.load(os.path.join(d, 'tx', f'{k}_{c}.npy')) for c in ('src', 'y'))
+        out[k] = {c: {'transactions': int((y == v).sum()), 'input': float(has[node[y == v], 0].mean()), 'output': float(has[node[y == v], 1].mean()),
+                      'either': float(has[node[y == v]].any(1).mean())} for c, v in (('licit', 0), ('illicit', 1))}
+    return out
+
+
+def fraud_runs(B, only=('HI-Small', 'LI-Small', 'TabFormer')):
+    """Share of the test transactions of each class that follow a positive transaction of the same endpoint within an hour, a day and a week.
+    Only describes the data; no model reads earlier labels."""
+    import pandas as pd
+    import deep
+    out = {}
+    for d in only:
+        h, tx = deep.endpoints(d), os.path.join(M.B.bdir(d), 'tx')
+        ys = [np.load(os.path.join(tx, f'{k}_y.npy')) for k in ('train', 'val', 'test')]
+        y, t, first = np.concatenate(ys), np.asarray(h['ts']).astype(np.int64), len(ys[0]) + len(ys[1])
+        out[d] = {}
+        for side in ('s', 't'):
+            q = pd.DataFrame({'e': np.asarray(h[side]).astype(np.int64), 't': t})[:len(y)]  # HI-Small has a tail after the test window
+            past = q[y == 1].drop_duplicates().assign(last=lambda x: x['t'])
+            q = q[first:].reset_index(drop=True)
+            gap = q['t'] - pd.merge_asof(q, past, on='t', by='e', allow_exact_matches=False)['last']
+            out[d][{'s': 'sender', 't': 'receiver'}[side]] = {c: {'transactions': int((ys[2] == v).sum()), **{str(m): float((gap[ys[2] == v] <= m).mean()) for m in (60, 1440, 10080)}}
+                                                              for c, v in (('negative', 0), ('positive', 1))}
+    return out
 
 
 def gates(B):

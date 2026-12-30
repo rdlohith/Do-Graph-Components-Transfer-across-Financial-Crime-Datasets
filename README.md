@@ -25,16 +25,17 @@ All results are listed in [RESULTS.md](RESULTS.md).
 | `nets.py`, `train.py` | the ladder (MLP, GCN, GIN, GraphSAGE, SAGE-dir, GAT and the gated models) and its training loop |
 | `boost.py` | XGBoost with the same inputs, with patterns and with recent transactions, default and tuned |
 | `recent.py` | the summary of recent transactions for XGBoost, and address histories for Elliptic |
+| `graph_recent.py` | models of the ladder that also read this summary |
 | `patterns_input.py`, `patterns.py` | streaming subgraph-pattern features (Graph Feature Preprocessor) |
 | `deep.py` | TabM and a transformer over the recent transactions of both endpoints, alone and with the patterns |
 | `txgnn.py` | GNN over individual transactions with edge attributes, reverse messages and port numbers |
-| `daily.py`, `daily_cards.py` | the ladder with a graph that is refreshed every day from past transactions, on AMLworld and on TabFormer |
+| `daily.py`, `daily_cards.py` | the ladder with a graph that is refreshed every day from past transactions, on AMLworld and on TabFormer; `daily_cards.py --frozen` keeps the training but scores with the frozen graph |
 | `leak.py`, `future.py` | positive controls: a deliberate label leak, and unlabelled later transactions, in the negative-control dataset |
 | `tune.py` | 30-trial search for the neural models |
 | `cost.py` | training time and model size |
 | `inference.py`, `analyse.py`, `analyse_more.py` | cluster-and-seed bootstrap, Holm's adjustment and the paper's comparisons |
 | `make_results.py`, `make_figures.py` | `RESULTS.md` and the figures from the result files |
-| `test_*.py` | layers against PyTorch Geometric; histories, their summary and daily graphs against look-ahead |
+| `test_*.py` | layers against PyTorch Geometric; histories, their summary and daily graphs against look-ahead; `test_future.py` recomputes the histories of 500 test rows per dataset without any later transaction |
 
 ## Setup
 

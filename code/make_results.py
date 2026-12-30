@@ -27,6 +27,10 @@ def cell(v, k=3):
     return f'{v["mean"]:.{k}f} [{v["ci95"][0]:.{k}f}, {v["ci95"][1]:.{k}f}]' if v else '–'
 
 
+def called(m):
+    return NAMES[m.split('@')[0]] + (' + recent' if m.endswith('@recent') else '')
+
+
 def diff(e, k=3):
     return f'{e["diff"]:+.{k}f} [{e["ci95"][0]:+.{k}f}, {e["ci95"][1]:+.{k}f}]' if e else '–'
 
@@ -98,8 +102,35 @@ def main():
         out += table(['Model', 'Test PR-AUC', 'Range', 'Change'], [[f'`{m}`', cell(v), f'{min(v["per_seed"]):.3f}–{max(v["per_seed"]):.3f}', diff(P['change'].get(m))] for m, v in P['models'].items()])
     Y = load('daily_cards')
     if Y:
-        out += ['## Daily updates on TabFormer', '']
-        out += table(['Model', 'Frozen after training', 'Updated daily', 'Change'], [[NAMES[m], cell(Y['frozen']['models'][m]), cell(Y['daily']['models'][m]), diff(e)] for m, e in Y['gain'].items()])
+        out += ['## Daily updates on TabFormer', '', 'Monthly training: every step draws one calendar month and uses the graph and the profiles from before it.', '']
+        cs = [(c, n) for c, n in (('frozen', 'Usual training, frozen graph'), ('monthly', 'Monthly training, frozen graph'), ('daily', 'Monthly training, daily graph')) if c in Y]
+        gs = [(g, n) for g, n in (('gain_training', 'Gain from the training'), ('gain_scoring', 'Gain from the daily graph'), ('gain', 'Both')) if g in Y]
+        out += table(['Model', *(n for _, n in cs), *(n for _, n in gs)], [[NAMES[m], *(cell(Y[c]['models'][m]) for c, _ in cs), *(diff(Y[g][m]) for g, _ in gs)] for m in Y['gain']])
+        out += table(['Comparison', *(n for _, n in cs)], [[f'{NAMES[e["a"]]} − {NAMES[e["b"]]}', *(diff(Y[c]['effects'][i]) for c, _ in cs)] for i, e in enumerate(Y['daily']['effects'])])
+    Q = load('graph_recent')
+    if Q:
+        ds = [d for d in DATA if d in Q]
+        out += ['## Ladder models with the recent transactions', '', '`+ recent`: the model also reads the summary of recent transactions that XGBoost receives. Unadjusted intervals.', '']
+        row = lambda what, k, f: [next((f(Q[d][what][k], digits.get(d, 3)) for d in [d] if k in Q[d][what]), '–') for d in ds]
+        out += table(['Model', *ds], [[called(m), *row('models', m, cell)] for m in dict.fromkeys(m for d in ds for m in Q[d]['models'])])
+        out += table(['Comparison', *ds], [[' − '.join(called(m) for m in k.split('-')), *row('effects', k, diff)] for k in dict.fromkeys(k for d in ds for k in Q[d]['effects'])])
+    Z = load('recent_parts')
+    if Z:
+        ds = [d for d in DATA if d in Z]
+        out += ['## Parts of the summary of recent transactions', '', '`@sender`, `@receiver`: transactions of one party only (on TabFormer the card and the merchant). `@content`: attributes of the past transactions only. `@timing`: their timing, number, direction and counterparty only.', '']
+        out += table(['Model', *ds], [[f'`{m}`', *(cell(Z[d]['models'].get(m)) for d in ds)] for m in dict.fromkeys(m for d in ds for m in Z[d]['models'])])
+    V = load('fraud_runs')
+    if V:
+        out += ['## Runs of fraud', '', 'Share of the test transactions that follow a positive transaction of the same party within seven days (on TabFormer sender and receiver are the card and the merchant). No model reads earlier labels.', '']
+        out += table(['Dataset', 'Party', 'Negative', 'Positive'], [[d, p, *(f'{100 * V[d][p][c]["10080"]:.1f}%' for c in ('negative', 'positive'))] for d in DATA if d in V for p in V[d]])
+    W = load('no_future')
+    if W:
+        out += ['## No later transactions in the recent histories', '', 'Test rows whose summary or sequences were computed again after deleting all later transactions (`code/test_future.py`).', '']
+        out += table(['Dataset', 'Rows checked', 'Changed'], [[d, f'{W[d]["rows"]:,}', str(W[d]['changed_without_later'])] for d in DATA if d in W])
+    H = load('address_history')
+    if H:
+        out += ['## Address histories on Elliptic', '', 'Share of the transactions with an earlier transaction at one of their addresses.', '']
+        out += table(['Window', 'Licit', 'Illicit'], [[k, *(f'{100 * v[c]["either"]:.1f}%' for c in ('licit', 'illicit'))] for k, v in H.items()])
     with open(os.path.join(ROOT, 'RESULTS.md'), 'w', encoding='utf8', newline='\n') as f:
         f.write('\n'.join(out))
 

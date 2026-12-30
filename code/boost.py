@@ -3,7 +3,7 @@ Gradient-boosting references: default and tuned XGBoost on the inputs given to t
 subgraph-pattern features (AML only). Tuned settings come from 30 trials of a tree-structured Parzen estimator on
 validation PR-AUC; the tuned model is refitted with ten seeds.
 
-usage: python boost.py DATASET INPUTS [--default] [--exp boost] [--profiles train|all]
+usage: python boost.py DATASET INPUTS [--default] [--exp boost] [--profiles train|all] [--part sender|receiver|content|timing] [--least 1000]
 INPUTS: attr, both (node profiles), patterns, full (profiles and patterns), recent (summary of the latest transactions of
 both endpoints), all (everything), agg (Elliptic only)
 """
@@ -30,8 +30,8 @@ PROFILES, PATTERNS, RECENT = ('both', 'full', 'all'), ('patterns', 'full', 'all'
 
 
 class Features:
-    def __init__(self, name, inputs, profiles='train', drop=()):
-        self.drop = list(drop)
+    def __init__(self, name, inputs, profiles='train', drop=(), part=None):
+        self.drop, self.part = list(drop), part
         self.d, self.inputs = B.bdir(name), inputs
         p = np.load(os.path.join(self.d, f'profiles_{profiles}.npz'))
         self.node = np.concatenate([p['beh'], p['struct']], 1) if inputs in PROFILES else p['agg'] if inputs == 'agg' else None
@@ -49,7 +49,7 @@ class Features:
     def load(self):
         if self.inputs in RECENT and self.recent is None:
             import recent
-            self.recent = recent.Recent(self.name, 'cuda', self.drop)
+            self.recent = recent.Recent(self.name, 'cuda', self.drop, self.part)
 
     def release(self):
         """The transaction histories take 3 GB of the card and are not needed while trees are fitted."""
@@ -98,10 +98,27 @@ class Parts(xgb.DataIter):
         return True
 
 
+class Stop(xgb.callback.TrainingCallback):
+    """Early stopping that never ends a fit before a given number of trees. The best iteration is still taken from all of them."""
+
+    def __init__(self, patience, least):
+        self.patience, self.least, self.curve, self.at = patience, least, [], 0
+
+    def after_iteration(self, model, epoch, evals_log):
+        self.curve = evals_log['v']['aucpr']
+        if self.curve[-1] > self.curve[self.at]:
+            self.at = epoch
+        return epoch + 1 >= self.least and epoch - self.at >= self.patience
+
+    def after_training(self, model):
+        model.set_attr(best_iteration=str(self.at), best_score=str(self.curve[self.at]))
+        return model
+
+
 class Booster:
-    def __init__(self, name, inputs, device='cpu', profiles='train', drop=()):
-        self.f, self.device = Features(name, inputs, profiles, drop), device
-        self.trials = os.path.join(B.CACHE, 'trials', f'{name}_{inputs}.pkl')
+    def __init__(self, name, inputs, device='cpu', profiles='train', drop=(), part=None, least=0):
+        self.f, self.device, self.least = Features(name, inputs, profiles, drop, part), device, least
+        self.trials, self.curves = os.path.join(B.CACHE, 'trials', f'{name}_{inputs}.pkl'), {}
         y = np.asarray(self.f.col('train', 'y'))
         neg = np.nonzero(y == 0)[0]
         if len(neg) > LEGIT_CAP:
@@ -124,7 +141,12 @@ class Booster:
     def fit(self, params, seed):
         p = {'objective': 'binary:logistic', 'eval_metric': 'aucpr', 'tree_method': 'hist', 'nthread': THREADS,
              'device': self.device, 'seed': seed, 'scale_pos_weight': self.spw, **params}
-        return xgb.train(p, self.dtr, 3000, evals=[(self.dva, 'v')], early_stopping_rounds=100, verbose_eval=False)
+        if not self.least:
+            return xgb.train(p, self.dtr, 3000, evals=[(self.dva, 'v')], early_stopping_rounds=100, verbose_eval=False)
+        stop = Stop(100, self.least)
+        bst = xgb.train(p, self.dtr, 3000, evals=[(self.dva, 'v')], callbacks=[stop], verbose_eval=False)
+        self.curves[seed] = [round(float(v), 5) for v in stop.curve[9::10]]  # validation PR-AUC after every tenth tree
+        return bst
 
     def predict(self, models, split, step=1_000_000):
         """Margins of several models; the rows of a split are computed once, in pieces, because the summary of recent transactions is slow."""
@@ -170,8 +192,8 @@ def tensors(*arrays):
     return [torch.from_numpy(np.asarray(a)) for a in arrays]
 
 
-def main(name, inputs, default, exp, trials, device, profiles, seeds, drop, tag):
-    b = Booster(name, inputs, device, profiles, drop)
+def main(name, inputs, default, exp, trials, device, profiles, seeds, drop, tag, part, least):
+    b = Booster(name, inputs, device, profiles, drop, part, least)
     key = f'{"TabFormer" if name.startswith("roll") else name}/{inputs}'
     if default:
         jobs, params = [(f'xgb_{inputs}', 7)], {'eta': 0.05, 'max_depth': 6}
@@ -199,6 +221,8 @@ def main(name, inputs, default, exp, trials, device, profiles, seeds, drop, tag)
         out = {k: scores[k][i] for k in splits}
         rec = {'model': model, 'seed': seed, 'trees': bst.best_iteration + 1, 'seconds': seconds, 'device': device, 'val_pr_auc': b.val_ap(bst)}
         rec.update(T.measures(*tensors(out['val'], b.yva, out['test'], b.f.col('test', 'y'))))
+        if seed in b.curves:
+            rec.update(least=least, curve=b.curves[seed])
         log.save(rec, **out)
         print(f'{name} {model} {seed}: val {rec["val_pr_auc"]:.4f} test {rec["test_pr_auc"]:.4f} trees {rec["trees"]}', flush=True)
 
@@ -215,5 +239,7 @@ if __name__ == '__main__':
     ap.add_argument('--seeds', nargs='*', type=int, default=T.SEEDS)
     ap.add_argument('--drop', nargs='*', type=int, default=[], help='columns of the transaction attributes to leave out')
     ap.add_argument('--tag', default='', help='appended to the model name')
+    ap.add_argument('--part', help='part of the summary of recent transactions, see recent.py')
+    ap.add_argument('--least', type=int, default=0, help='number of trees before early stopping may end a fit')
     a = ap.parse_args()
-    main(a.dataset, a.inputs, a.default, a.exp, a.trials, a.device, a.profiles, a.seeds, a.drop, a.tag)
+    main(a.dataset, a.inputs, a.default, a.exp, a.trials, a.device, a.profiles, a.seeds, a.drop, a.tag, a.part, a.least)

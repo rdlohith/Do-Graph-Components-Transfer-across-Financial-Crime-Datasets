@@ -1,4 +1,4 @@
-"""Summaries of recent transactions against a direct computation; no feature may depend on simultaneous or later rows."""
+"""Summaries of recent transactions against a direct computation. That they use nothing from later rows is checked in test_future.py."""
 import sys
 
 import numpy as np
@@ -40,10 +40,4 @@ for row, i in zip(got, ix):
     bad = np.nonzero(np.abs(row - want) > 2e-2)[0]
     assert not len(bad), (i, bad, row[bad], want[bad])
     n += int(want[-1] > 0)
-if name != 'Elliptic':  # replace every simultaneous or later transaction
-    i = lo + int(ix[75])
-    before = f('test', ix[75:76])
-    later = f.data.hist.ts >= f.data.hist.ts[i]
-    f.data.past = torch.where(later[:, None], f.data.past + 3, f.data.past)
-    assert np.array_equal(before, f('test', ix[75:76]))
 print(name, 'passed:', got.shape[1], 'features,', n, 'of', len(ix), 'rows with a receiver history')

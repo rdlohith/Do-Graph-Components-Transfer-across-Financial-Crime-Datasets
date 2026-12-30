@@ -81,9 +81,22 @@ def attach(data):
 
 
 class Recent:
-    def __init__(self, name, dev, drop=()):
+    """part limits the summary to one side ('sender' or 'receiver'; on TabFormer the card and the merchant), to the attributes of
+    the past transactions ('content') or to their timing and counterparties ('timing')."""
+
+    def __init__(self, name, dev, drop=(), part=None):
         self.data = attach(D.Rows(name, 'attr', dev, drop))
         self.periods = STEPS if self.data.graph_nodes else MINUTES
+        side, field = self.columns().T
+        k = self.data.past.shape[1]  # fields from k on: age, sent, same counterparty, its count here and in the other history
+        use = {None: side >= 0, 'sender': (side == 0) & (field != k + 4), 'receiver': (side == 1) & (field != k + 4),
+               'content': (field >= 0) & (field < k), 'timing': (field >= k) | (field < 0)}[part]
+        self.use = torch.nonzero(use).squeeze(1).to(dev)
+
+    def columns(self):
+        """Side and field of every column of the summary, in the order of rows(); the field of a transaction count is -1."""
+        d = self.data.past.shape[1] + 5
+        return torch.tensor([(side, j) for side in (0, 1) for j in [*range(d)] * 9 + [-1] * (len(self.periods) + 1)])
 
     @torch.no_grad()
     def __call__(self, split, ix, chunk=1 << 14):
@@ -111,7 +124,7 @@ class Recent:
                     torch.where(ok.unsqueeze(2), x, -torch.inf).amax(1).nan_to_num(neginf=torch.nan)]
             out.append((self._mean(x * x, ok) - out[-6] ** 2).clamp(min=0).sqrt())
             out.append(torch.stack([(ok & (age <= p)).sum(1) for p in self.periods] + [ok.sum(1)], 1).float())
-        return torch.cat(out, 1).nan_to_num(nan=NONE)
+        return torch.cat(out, 1).nan_to_num(nan=NONE)[:, self.use]
 
     @staticmethod
     def _mean(x, ok):
